@@ -54,6 +54,9 @@ export function ReferenceModal({
   useEffect(() => {
     if (!isOpen) return;
 
+    setSuccessMsg(null);
+    setErrorMsg(null);
+
     const storedToken =
       typeof window !== "undefined"
         ? localStorage.getItem("visitor_auth_token") || localStorage.getItem("admin_auth_token")
@@ -71,6 +74,12 @@ export function ReferenceModal({
         .finally(() => setLoadingAuth(false));
     }
   }, [isOpen]);
+
+  const handleClose = () => {
+    setSuccessMsg(null);
+    setErrorMsg(null);
+    onClose();
+  };
 
   const handleDevLogin = async () => {
     setLoadingAuth(true);
@@ -171,7 +180,7 @@ export function ReferenceModal({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleClose}
             className="text-slate-400 hover:text-white p-1 rounded-lg hover:bg-slate-800 transition-colors"
           >
             <X className="w-5 h-5" />
@@ -194,7 +203,7 @@ export function ReferenceModal({
               <div className="pt-2">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleClose}
                   className="px-4 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors"
                 >
                   Concluir
@@ -346,7 +355,7 @@ export function ReferenceModal({
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
-                  onClick={onClose}
+                  onClick={handleClose}
                   className="px-3.5 py-1.5 rounded-lg text-xs font-medium text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
                 >
                   Cancelar

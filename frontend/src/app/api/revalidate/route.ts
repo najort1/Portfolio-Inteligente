@@ -13,12 +13,43 @@ function constantTimeCompare(a: string, b: string): boolean {
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
+function isInsecureSecret(s?: string | null): boolean {
+  if (!s) return true;
+  const clean = s.trim().toLowerCase();
+  const knownInsecure = [
+    "dev-worker-secret-key",
+    "change-me-to-a-secure-random-worker-secret",
+    "change-me-to-a-secure-random-secret-token",
+    "portfolio-internal-worker-secret",
+    "change-me",
+    "secret",
+    "your_worker_secret_here",
+  ];
+  if (knownInsecure.includes(clean)) return true;
+  if (clean.startsWith("change-me") || clean.startsWith("dev-") || clean.startsWith("your_")) {
+    return true;
+  }
+  return false;
+}
+
 export async function POST(request: NextRequest) {
   const expectedSecret =
     process.env.WORKER_SECRET ||
     process.env.REVALIDATION_SECRET ||
     process.env.ADMIN_SECRET ||
     "dev-worker-secret-key";
+
+  const isProduction =
+    process.env.NODE_ENV === "production" ||
+    process.env.ENVIRONMENT === "production";
+
+  // AR-002: In production environments, fail closed if an insecure default or placeholder secret is configured
+  if (isProduction && isInsecureSecret(expectedSecret)) {
+    return NextResponse.json(
+      { error: "Acesso negado: Segredo de revalidação inseguro ou padrão em ambiente de produção." },
+      { status: 403 }
+    );
+  }
 
   const secretHeader = request.headers.get("x-worker-secret");
   const { searchParams } = new URL(request.url);

@@ -115,16 +115,36 @@ async def test_ar_001_dev_login_rejected_when_not_allowed():
 
 
 @pytest.mark.asyncio
-async def test_ar_002_reject_default_secrets_in_production(monkeypatch):
+@pytest.mark.parametrize(
+    "env,allow_dev_auth,jwt_placeholder,worker_placeholder",
+    [
+        # Standard prod with dev defaults
+        ("production", False, "dev-jwt-secret-key-change-in-prod", "dev-worker-secret-key"),
+        # Variant A: .env.example literal placeholders in production
+        ("production", False, "change-me-to-a-secure-random-jwt-secret", "change-me-to-a-secure-random-worker-secret"),
+        # Variant A: .env.example literal placeholders in development without allow_dev_auth
+        ("development", False, "change-me-to-a-secure-random-jwt-secret", "change-me-to-a-secure-random-worker-secret"),
+        # Variant B: production with ALLOW_DEV_AUTH=True (must still reject dev defaults)
+        ("production", True, "dev-jwt-secret-key-change-in-prod", "dev-worker-secret-key"),
+        # Variant B: production with ALLOW_DEV_AUTH=True (must still reject .env.example placeholders)
+        ("production", True, "change-me-to-a-secure-random-jwt-secret", "change-me-to-a-secure-random-worker-secret"),
+    ],
+)
+async def test_ar_002_reject_default_secrets_in_production(
+    monkeypatch, env, allow_dev_auth, jwt_placeholder, worker_placeholder
+):
     """
-    AR-002 Regression Test:
-    Proves that when ENVIRONMENT='production' (and ALLOW_DEV_AUTH=False):
-    1. A JWT signed with the public insecure default 'dev-jwt-secret-key-change-in-prod' is rejected:
+    AR-002 Regression Test (Variants A & B):
+    Proves that when running in production or development (with ALLOW_DEV_AUTH=False),
+    or in production even with ALLOW_DEV_AUTH=True:
+    1. A JWT signed with default or .env.example placeholders is rejected:
        decode_access_token returns None, and an admin endpoint (/api/admin/projects) returns 401.
-    2. verify_worker_secret('dev-worker-secret-key') returns False.
+    2. verify_worker_secret returns False for the placeholder worker secret.
     """
-    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
-    monkeypatch.setattr(settings, "ALLOW_DEV_AUTH", False)
+    monkeypatch.setattr(settings, "ENVIRONMENT", env)
+    monkeypatch.setattr(settings, "ALLOW_DEV_AUTH", allow_dev_auth)
+    monkeypatch.setattr(settings, "JWT_SECRET_KEY", jwt_placeholder)
+    monkeypatch.setattr(settings, "WORKER_SECRET", worker_placeholder)
 
     forged_payload = {
         "sub": str(settings.ADMIN_GITHUB_ID),
@@ -135,9 +155,9 @@ async def test_ar_002_reject_default_secrets_in_production(monkeypatch):
         "oauth_user_id": str(settings.ADMIN_GITHUB_ID),
         "exp": int(datetime.datetime.now(datetime.timezone.utc).timestamp()) + 3600,
     }
-    forged_token = jwt.encode(forged_payload, "dev-jwt-secret-key-change-in-prod", algorithm="HS256")
+    forged_token = jwt.encode(forged_payload, jwt_placeholder, algorithm="HS256")
 
-    # decode_access_token must return None because production rejects known default secrets
+    # decode_access_token must return None because insecure/placeholder secrets are blocked
     assert decode_access_token(forged_token) is None
 
     # Admin route must reject forged token with 401 Unauthorized
@@ -146,8 +166,48 @@ async def test_ar_002_reject_default_secrets_in_production(monkeypatch):
         resp = await ac.get("/api/admin/projects", headers={"Authorization": f"Bearer {forged_token}"})
         assert resp.status_code == 401
 
-    # Worker secret verification must fail closed on public default secret
-    assert verify_worker_secret("dev-worker-secret-key") is False
+    # Worker secret verification must fail closed on placeholder worker secret
+    assert verify_worker_secret(worker_placeholder) is False
+
+
+@pytest.mark.asyncio
+async def test_ar_002_positive_control_strong_secret_in_production(monkeypatch):
+    """
+    AR-002 Positive Control:
+    Proves that when ENVIRONMENT='production' (and ALLOW_DEV_AUTH=False) with a strong,
+    genuine non-placeholder secret, JWT signing/verification and worker secret checks function normally.
+    """
+    strong_jwt = "strong-random-production-jwt-secret-99482716354829103847562819034"
+    strong_worker = "strong-random-production-worker-secret-48291038475628190348271"
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "ALLOW_DEV_AUTH", False)
+    monkeypatch.setattr(settings, "JWT_SECRET_KEY", strong_jwt)
+    monkeypatch.setattr(settings, "WORKER_SECRET", strong_worker)
+
+    admin_payload = {
+        "sub": str(settings.ADMIN_GITHUB_ID),
+        "id": str(settings.ADMIN_GITHUB_ID),
+        "username": "lucasvasconcelos",
+        "role": "admin",
+        "oauth_provider": "github",
+        "oauth_user_id": str(settings.ADMIN_GITHUB_ID),
+    }
+    valid_token = create_access_token(admin_payload)
+    decoded = decode_access_token(valid_token)
+    assert decoded is not None
+    assert decoded["sub"] == str(settings.ADMIN_GITHUB_ID)
+    assert decoded["role"] == "admin"
+
+    # Admin route with genuine strong secret accepts token
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        resp = await ac.get("/api/admin/projects", headers={"Authorization": f"Bearer {valid_token}"})
+        assert resp.status_code == 200
+
+    # Worker secret verifies correctly with genuine strong secret
+    assert verify_worker_secret(strong_worker) is True
+    assert verify_worker_secret("wrong-worker-secret") is False
 
 
 @pytest.mark.asyncio

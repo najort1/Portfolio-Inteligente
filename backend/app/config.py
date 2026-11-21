@@ -6,17 +6,46 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 INSECURE_DEFAULT_JWT_SECRETS = {
     "",
     "dev-jwt-secret-key-change-in-prod",
-    "change-me",
-    "secret",
     "dev-jwt-secret-key",
+    "change-me",
+    "change-me-to-a-secure-random-jwt-secret",
+    "change-me-to-a-secure-random-secret-token",
+    "secret",
+    "your_jwt_secret_here",
 }
 
 INSECURE_DEFAULT_WORKER_SECRETS = {
     "",
     "dev-worker-secret-key",
     "change-me",
+    "change-me-to-a-secure-random-worker-secret",
+    "change-me-to-a-secure-random-secret-token",
+    "portfolio-internal-worker-secret",
     "secret",
+    "your_worker_secret_here",
 }
+
+
+def is_insecure_jwt_secret(secret: Optional[str]) -> bool:
+    if not secret:
+        return True
+    s = secret.strip().lower()
+    if s in INSECURE_DEFAULT_JWT_SECRETS:
+        return True
+    if s.startswith(("change-me", "dev-jwt", "dev-worker", "your_")):
+        return True
+    return False
+
+
+def is_insecure_worker_secret(secret: Optional[str]) -> bool:
+    if not secret:
+        return True
+    s = secret.strip().lower()
+    if s in INSECURE_DEFAULT_WORKER_SECRETS:
+        return True
+    if s.startswith(("change-me", "dev-jwt", "dev-worker", "your_")):
+        return True
+    return False
 
 
 class Settings(BaseSettings):

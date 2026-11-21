@@ -8,22 +8,13 @@ import secrets
 from typing import Any, Dict, Optional
 import jwt
 
-from app.config import settings
-
-INSECURE_DEFAULT_JWT_SECRETS = {
-    "",
-    "dev-jwt-secret-key-change-in-prod",
-    "change-me",
-    "secret",
-    "dev-jwt-secret-key",
-}
-
-INSECURE_DEFAULT_WORKER_SECRETS = {
-    "",
-    "dev-worker-secret-key",
-    "change-me",
-    "secret",
-}
+from app.config import (
+    INSECURE_DEFAULT_JWT_SECRETS,
+    INSECURE_DEFAULT_WORKER_SECRETS,
+    is_insecure_jwt_secret,
+    is_insecure_worker_secret,
+    settings,
+)
 
 # Module-level CSPRNG secret used when running in production/default with public insecure secret
 _EPHEMERAL_FALLBACK_JWT_SECRET = secrets.token_urlsafe(48)
@@ -32,13 +23,18 @@ _EPHEMERAL_FALLBACK_JWT_SECRET = secrets.token_urlsafe(48)
 def get_effective_jwt_secret() -> str:
     """
     Returns the active JWT signing/verification secret.
-    In 'test' environment or when ALLOW_DEV_AUTH is explicitly enabled, allows settings.JWT_SECRET_KEY.
-    In production/default environments, if settings.JWT_SECRET_KEY is a known insecure placeholder,
-    uses the ephemeral CSPRNG key to prevent token forgery using public repo defaults.
+    In 'test' environment or when ALLOW_DEV_AUTH is explicitly enabled (OUTSIDE production),
+    allows settings.JWT_SECRET_KEY.
+    In production (even if ALLOW_DEV_AUTH=True) or default environments, if settings.JWT_SECRET_KEY
+    is a known insecure placeholder or prefix, uses the ephemeral CSPRNG key to prevent token forgery.
     """
-    if settings.ENVIRONMENT == "test" or settings.ALLOW_DEV_AUTH:
+    is_dev_or_test = (
+        settings.ENVIRONMENT == "test" or settings.ALLOW_DEV_AUTH
+    ) and settings.ENVIRONMENT.lower() != "production"
+
+    if is_dev_or_test:
         return settings.JWT_SECRET_KEY
-    if settings.JWT_SECRET_KEY in INSECURE_DEFAULT_JWT_SECRETS:
+    if is_insecure_jwt_secret(settings.JWT_SECRET_KEY):
         return _EPHEMERAL_FALLBACK_JWT_SECRET
     return settings.JWT_SECRET_KEY
 
@@ -134,13 +130,20 @@ def verify_oauth_state(state: str, expected_provider: Optional[str] = None, max_
 def verify_worker_secret(provided_secret: Optional[str]) -> bool:
     """
     Constant-time verification of the X-Worker-Secret header.
-    Fails closed in production/default when an insecure default secret is left configured.
+    Fails closed in production (regardless of ALLOW_DEV_AUTH) or default environments
+    when an insecure default or placeholder secret is configured.
     """
     if not provided_secret:
         return False
-    if not (settings.ENVIRONMENT == "test" or settings.ALLOW_DEV_AUTH):
-        if settings.WORKER_SECRET in INSECURE_DEFAULT_WORKER_SECRETS:
+
+    is_dev_or_test = (
+        settings.ENVIRONMENT == "test" or settings.ALLOW_DEV_AUTH
+    ) and settings.ENVIRONMENT.lower() != "production"
+
+    if not is_dev_or_test:
+        if is_insecure_worker_secret(settings.WORKER_SECRET):
             return False
+
     return secrets.compare_digest(provided_secret, settings.WORKER_SECRET)
 
 

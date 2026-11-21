@@ -16,8 +16,10 @@ from app.services.judge.mock import MockJudgeProvider
 
 
 @pytest.mark.asyncio
-async def test_trigger_frontend_revalidation_offline_safety():
+async def test_trigger_frontend_revalidation_offline_safety(monkeypatch):
     """Proves that frontend revalidation fails safely without crashing if frontend is offline."""
+    monkeypatch.setattr(settings, "FRONTEND_URL", "http://127.0.0.1:59999")
+    monkeypatch.setattr(settings, "FRONTEND_INTERNAL_URL", None)
     success = await trigger_frontend_revalidation(["some-slug"])
     assert success is False
 

@@ -3,6 +3,22 @@ from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+INSECURE_DEFAULT_JWT_SECRETS = {
+    "",
+    "dev-jwt-secret-key-change-in-prod",
+    "change-me",
+    "secret",
+    "dev-jwt-secret-key",
+}
+
+INSECURE_DEFAULT_WORKER_SECRETS = {
+    "",
+    "dev-worker-secret-key",
+    "change-me",
+    "secret",
+}
+
+
 class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     DATABASE_URL: str = "sqlite+aiosqlite:///./portfolio_dev.db"

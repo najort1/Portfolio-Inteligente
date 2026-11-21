@@ -3,7 +3,12 @@
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { AuthUser, ProjectAdmin } from "@/lib/types";
-import { devLogin, getAdminProjects, getCurrentUser } from "@/lib/api-client";
+import {
+  devLogin,
+  exchangeAuthCode,
+  getAdminProjects,
+  getCurrentUser,
+} from "@/lib/api-client";
 import { ProjectsTab } from "@/components/admin/tabs/projects-tab";
 import { ManualProjectsTab } from "@/components/admin/tabs/manual-projects-tab";
 import { SiteSettingsTab } from "@/components/admin/tabs/site-settings-tab";
@@ -42,13 +47,31 @@ export default function AdminPage() {
   const [projects, setProjects] = useState<ProjectAdmin[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(false);
 
-  // Check auth on mount and handle ?oauth_token= redirect handoff
+  // Check auth on mount and handle ?auth_code= / ?oauth_token= redirect handoff
   useEffect(() => {
     let token = localStorage.getItem("admin_auth_token") || localStorage.getItem("visitor_auth_token");
     if (typeof window !== "undefined") {
       const urlParams = new URLSearchParams(window.location.search);
+      const authCode = urlParams.get("auth_code");
       const oauthToken = urlParams.get("oauth_token");
-      if (oauthToken) {
+
+      if (authCode) {
+        urlParams.delete("auth_code");
+        const newSearch = urlParams.toString();
+        const newUrl = window.location.pathname + (newSearch ? `?${newSearch}` : "");
+        window.history.replaceState({}, "", newUrl);
+
+        exchangeAuthCode(authCode)
+          .then((res) => {
+            if (res) {
+              setAuthToken(res.token);
+              setCurrentUser(res.user);
+              localStorage.setItem("admin_auth_token", res.token);
+            }
+          })
+          .finally(() => setLoadingAuth(false));
+        return;
+      } else if (oauthToken) {
         token = oauthToken;
         localStorage.setItem("admin_auth_token", oauthToken);
         urlParams.delete("oauth_token");

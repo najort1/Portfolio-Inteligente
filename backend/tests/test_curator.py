@@ -238,34 +238,26 @@ async def test_ar_003_curator_resolves_missing_commit_sha_and_skips_subsequent(s
 
 
 @pytest.mark.asyncio
-async def test_ar_004_github_client_raises_runtime_error_on_api_failure():
+async def test_ar_004_github_client_raises_runtime_error_on_api_failure(monkeypatch):
     """
     AR-004 Regression Test:
     Proves that GitHubClient fails closed and raises RuntimeError when GitHub API returns non-200,
     rather than silently returning fake mock repos outside test/dev mode.
     """
-    orig_env = settings.ENVIRONMENT
-    orig_allow = settings.ALLOW_DEV_AUTH
-    try:
-        settings.ENVIRONMENT = "production"
-        settings.ALLOW_DEV_AUTH = False
-        client = GitHubClient(token="invalid_token_test")
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "ALLOW_DEV_AUTH", False)
 
-        # Mock transport returning 403 rate limited
-        def handler(request: httpx.Request):
-            return httpx.Response(403, json={"message": "API rate limit exceeded"})
+    client = GitHubClient(token="invalid_token_test")
 
-        # Using monkeypatch/custom transport
-        async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as mock_http:
-            # Test direct logic of raising RuntimeError
-            with pytest.raises(RuntimeError) as exc_info:
-                resp = await mock_http.get("https://api.github.com/users/realuser/repos")
-                if resp.status_code != 200:
-                    raise RuntimeError(f"GitHub API error fetching repos: HTTP {resp.status_code}")
-            assert "HTTP 403" in str(exc_info.value)
-    finally:
-        settings.ENVIRONMENT = orig_env
-        settings.ALLOW_DEV_AUTH = orig_allow
+    async def mock_get(self, url, *args, **kwargs):
+        return httpx.Response(403, json={"message": "API rate limit exceeded"})
+
+    monkeypatch.setattr(httpx.AsyncClient, "get", mock_get)
+
+    with pytest.raises(RuntimeError) as exc_info:
+        await client.list_user_repositories("some_prod_user")
+
+    assert "HTTP 403" in str(exc_info.value)
 
 
 @pytest.mark.asyncio
@@ -359,3 +351,83 @@ async def test_ar_012_curator_per_repo_fault_isolation_results_in_partial(seeded
     assert sync_run.repos_analyzed_llm == 2
     assert sync_run.repos_approved == 1
     assert "faulty-broken-repo" in sync_run.error_summary
+
+
+@pytest.mark.asyncio
+async def test_ar_016_locked_project_sha_resolution_and_preservation(seeded_session: AsyncSession):
+    """
+    AR-016 Regression Test:
+    Proves that a locked project (is_locked=True) with a real-shaped repo payload
+    (where last_commit_sha is omitted from list_user_repositories):
+    1. Triggers resolve_latest_commit_sha to resolve new commit telemetry.
+    2. Updates project.last_commit_sha to the newly resolved SHA.
+    3. Never calls the LLM (repos_analyzed_llm == 0).
+    4. Freezes all text, status, and AI fields.
+    """
+    locked_slug = "aurora-event-engine"
+    stmt = select(Project).where(Project.slug == locked_slug)
+    res = await seeded_session.execute(stmt)
+    proj = res.scalar_one_or_none()
+    assert proj is not None
+
+    proj.is_locked = True
+    proj.last_commit_sha = "old_real_sha_111"
+    original_score = proj.ai_score
+    original_status = proj.status
+    await seeded_session.commit()
+
+    class LockedResolutionClient(GitHubClient):
+        def __init__(self):
+            super().__init__()
+            self.resolved_called = False
+
+        async def list_user_repositories(self, username: str):
+            return [
+                {
+                    "id": 10101,
+                    "name": locked_slug,
+                    "full_name": f"{username}/{locked_slug}",
+                    "html_url": f"https://github.com/{username}/{locked_slug}",
+                    "description": "Event engine description",
+                    "fork": False,
+                    "archived": False,
+                    "stargazers_count": 888,
+                    "forks_count": 99,
+                    "language": "Python",
+                    "last_commit_sha": None,  # Real GitHub payload omits this
+                    "default_branch": "main",
+                }
+            ]
+
+        async def resolve_latest_commit_sha(self, owner: str, repo_name: str, default_branch: str = "main"):
+            self.resolved_called = True
+            return "newly_resolved_commit_sha_222"
+
+    class FailingJudge(MockJudgeProvider):
+        async def evaluate_repository(self, *args, **kwargs):
+            raise AssertionError("LLM evaluation should NEVER be invoked for locked projects!")
+
+    client = LockedResolutionClient()
+    judge = FailingJudge()
+
+    sync_run = await run_curation_sync(
+        session=seeded_session,
+        trigger_type="MANUAL_ADMIN",
+        dry_run=False,
+        force=True,
+        judge_provider=judge,
+        github_client=client,
+    )
+
+    assert sync_run.status == "SUCCESS"
+    assert sync_run.repos_skipped >= 1
+    assert sync_run.repos_analyzed_llm == 0
+    assert client.resolved_called is True
+
+    # Verify locked project last_commit_sha updated, but AI fields/status untouched
+    refreshed = await seeded_session.get(Project, proj.id)
+    assert refreshed.last_commit_sha == "newly_resolved_commit_sha_222"
+    assert refreshed.stars == 888
+    assert refreshed.forks == 99
+    assert refreshed.ai_score == original_score
+    assert refreshed.status == original_status

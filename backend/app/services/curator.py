@@ -159,6 +159,15 @@ async def run_curation_sync(
             res_p = await session.execute(stmt_p)
             existing_project = res_p.scalar_one_or_none()
 
+            # AR-003 & AR-016: Resolve last_commit_sha if missing BEFORE locked/SHA checks
+            # so that both locked projects and unlocked projects have updated commit telemetry
+            if not last_commit:
+                last_commit = await gh_client.resolve_latest_commit_sha(
+                    owner, repo_name, default_branch=repo.get("default_branch", "main")
+                )
+                repo["last_commit_sha"] = last_commit
+                telemetry["last_commit_sha"] = last_commit
+
             # Pre-filter: Locked project
             if existing_project and existing_project.is_locked:
                 sync_run.repos_skipped += 1
@@ -166,14 +175,6 @@ async def run_curation_sync(
                 if not dry_run:
                     apply_ai_evaluation_to_project(existing_project, {}, telemetry)
                 continue
-
-            # AR-003: If last_commit_sha is missing from the repository summary, resolve it before SHA check
-            if not last_commit:
-                last_commit = await gh_client.resolve_latest_commit_sha(
-                    owner, repo_name, default_branch=repo.get("default_branch", "main")
-                )
-                repo["last_commit_sha"] = last_commit
-                telemetry["last_commit_sha"] = last_commit
 
             # Pre-filter: Unchanged commit SHA
             if existing_project and not force:

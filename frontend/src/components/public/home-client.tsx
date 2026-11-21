@@ -13,6 +13,7 @@ import { Navbar } from "@/components/public/navbar";
 import { InteractiveGraph } from "@/components/public/graph/interactive-graph";
 import { CommandPalette } from "@/components/public/terminal/command-palette";
 import { ReferenceModal } from "@/components/public/reference-modal";
+import { exchangeAuthCode } from "@/lib/api-client";
 import {
   Briefcase,
   Cpu,
@@ -52,12 +53,26 @@ export function HomeClient({
   const [referenceModalOpen, setReferenceModalOpen] = useState(false);
   const [references, setReferences] = useState<ReferencePublic[]>(initialReferences);
 
-  // Handle OAuth callback token handoff on mount
+  // Handle OAuth callback token handoff on mount (via auth_code or oauth_token)
   useEffect(() => {
     if (typeof window !== "undefined") {
       const urlParams = new URLSearchParams(window.location.search);
+      const authCode = urlParams.get("auth_code");
       const oauthToken = urlParams.get("oauth_token");
-      if (oauthToken) {
+
+      if (authCode) {
+        urlParams.delete("auth_code");
+        const newSearch = urlParams.toString();
+        const newUrl = window.location.pathname + (newSearch ? `?${newSearch}` : "");
+        window.history.replaceState({}, "", newUrl);
+
+        exchangeAuthCode(authCode).then((res) => {
+          if (res) {
+            localStorage.setItem("visitor_auth_token", res.token);
+            setReferenceModalOpen(true);
+          }
+        });
+      } else if (oauthToken) {
         localStorage.setItem("visitor_auth_token", oauthToken);
         urlParams.delete("oauth_token");
         const newSearch = urlParams.toString();

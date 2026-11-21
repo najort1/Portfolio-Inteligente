@@ -201,6 +201,21 @@ export async function devLogin(
   return null;
 }
 
+export async function exchangeAuthCode(
+  code: string
+): Promise<{ token: string; user: AuthUser } | null> {
+  const res = await safeFetch<{ access_token: string; user: AuthUser }>("/api/auth/exchange", {
+    method: "POST",
+    body: JSON.stringify({ code }),
+    cache: "no-store",
+  });
+
+  if (res.data?.access_token) {
+    return { token: res.data.access_token, user: res.data.user };
+  }
+  return null;
+}
+
 // -------------------------------------------------------------
 // ADMIN API METHODS
 // -------------------------------------------------------------

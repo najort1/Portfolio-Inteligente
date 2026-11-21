@@ -181,7 +181,7 @@ def apply_ai_evaluation_to_project(
         project.stars = repo_meta["stars"]
     if "forks" in repo_meta:
         project.forks = repo_meta["forks"]
-    if "last_commit_sha" in repo_meta:
+    if repo_meta.get("last_commit_sha"):
         project.last_commit_sha = repo_meta["last_commit_sha"]
     if "primary_language" in repo_meta and repo_meta["primary_language"]:
         project.primary_language = repo_meta["primary_language"]

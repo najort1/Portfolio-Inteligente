@@ -10,6 +10,38 @@ import jwt
 
 from app.config import settings
 
+INSECURE_DEFAULT_JWT_SECRETS = {
+    "",
+    "dev-jwt-secret-key-change-in-prod",
+    "change-me",
+    "secret",
+    "dev-jwt-secret-key",
+}
+
+INSECURE_DEFAULT_WORKER_SECRETS = {
+    "",
+    "dev-worker-secret-key",
+    "change-me",
+    "secret",
+}
+
+# Module-level CSPRNG secret used when running in production/default with public insecure secret
+_EPHEMERAL_FALLBACK_JWT_SECRET = secrets.token_urlsafe(48)
+
+
+def get_effective_jwt_secret() -> str:
+    """
+    Returns the active JWT signing/verification secret.
+    In 'test' environment or when ALLOW_DEV_AUTH is explicitly enabled, allows settings.JWT_SECRET_KEY.
+    In production/default environments, if settings.JWT_SECRET_KEY is a known insecure placeholder,
+    uses the ephemeral CSPRNG key to prevent token forgery using public repo defaults.
+    """
+    if settings.ENVIRONMENT == "test" or settings.ALLOW_DEV_AUTH:
+        return settings.JWT_SECRET_KEY
+    if settings.JWT_SECRET_KEY in INSECURE_DEFAULT_JWT_SECRETS:
+        return _EPHEMERAL_FALLBACK_JWT_SECRET
+    return settings.JWT_SECRET_KEY
+
 
 def create_access_token(
     payload: Dict[str, Any],
@@ -24,15 +56,17 @@ def create_access_token(
             hours=settings.JWT_EXPIRATION_HOURS
         )
     to_encode.update({"exp": expire, "iat": datetime.datetime.now(datetime.timezone.utc)})
-    return jwt.encode(to_encode, settings.JWT_SECRET_KEY, algorithm=settings.JWT_ALGORITHM)
+    secret = get_effective_jwt_secret()
+    return jwt.encode(to_encode, secret, algorithm=settings.JWT_ALGORITHM)
 
 
 def decode_access_token(token: str) -> Optional[Dict[str, Any]]:
     """Decodes and validates a JWT token. Returns None if invalid or expired."""
+    secret = get_effective_jwt_secret()
     try:
         payload = jwt.decode(
             token,
-            settings.JWT_SECRET_KEY,
+            secret,
             algorithms=[settings.JWT_ALGORITHM],
         )
         return payload
@@ -50,8 +84,9 @@ def generate_oauth_state(provider: str) -> str:
     payload = json.dumps({"p": provider, "t": timestamp, "n": nonce}, separators=(",", ":"))
     payload_hex = payload.encode("utf-8").hex()
 
+    secret = get_effective_jwt_secret()
     signature = hmac.new(
-        settings.JWT_SECRET_KEY.encode("utf-8"),
+        secret.encode("utf-8"),
         payload_hex.encode("utf-8"),
         hashlib.sha256,
     ).hexdigest()
@@ -69,8 +104,9 @@ def verify_oauth_state(state: str, expected_provider: Optional[str] = None, max_
             return False
         payload_hex, signature = parts[0], parts[1]
 
+        secret = get_effective_jwt_secret()
         expected_sig = hmac.new(
-            settings.JWT_SECRET_KEY.encode("utf-8"),
+            secret.encode("utf-8"),
             payload_hex.encode("utf-8"),
             hashlib.sha256,
         ).hexdigest()
@@ -96,9 +132,15 @@ def verify_oauth_state(state: str, expected_provider: Optional[str] = None, max_
 
 
 def verify_worker_secret(provided_secret: Optional[str]) -> bool:
-    """Constant-time verification of the X-Worker-Secret header."""
+    """
+    Constant-time verification of the X-Worker-Secret header.
+    Fails closed in production/default when an insecure default secret is left configured.
+    """
     if not provided_secret:
         return False
+    if not (settings.ENVIRONMENT == "test" or settings.ALLOW_DEV_AUTH):
+        if settings.WORKER_SECRET in INSECURE_DEFAULT_WORKER_SECRETS:
+            return False
     return secrets.compare_digest(provided_secret, settings.WORKER_SECRET)
 
 

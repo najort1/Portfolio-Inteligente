@@ -1,7 +1,8 @@
 import secrets
+import time
 import urllib.parse
 import zlib
-from typing import Optional, Union
+from typing import Dict, Optional, Tuple, Union
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 import httpx
@@ -14,10 +15,25 @@ from app.schemas.auth import AuthUser, OAuthLoginResponse, TokenResponse
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
+# AR-017: Bounded in-memory store for one-time opaque OAuth authorization codes (code -> (TokenResponse, expiry_timestamp))
+_ONE_TIME_AUTH_CODES: Dict[str, Tuple[TokenResponse, float]] = {}
+
+
+def _cleanup_expired_auth_codes() -> None:
+    """Removes expired one-time auth codes older than current timestamp."""
+    now = time.time()
+    expired = [k for k, (_, exp) in _ONE_TIME_AUTH_CODES.items() if exp < now]
+    for k in expired:
+        _ONE_TIME_AUTH_CODES.pop(k, None)
+
 
 class DevLoginRequest(BaseModel):
     username: str = Field(default="lucasvasconcelos")
     role: str = Field(default="admin", description="'admin' | 'guest'")
+
+
+class AuthExchangeRequest(BaseModel):
+    code: str = Field(..., description="One-time opaque authentication code")
 
 
 @router.post(
@@ -87,6 +103,53 @@ async def dev_login(
     )
 
     return TokenResponse(access_token=jwt_token, token_type="bearer", user=user)
+
+
+@router.post(
+    "/exchange",
+    response_model=TokenResponse,
+    summary="Exchange one-time opaque authentication code for JWT session",
+    description="Single-use exchange of opaque code issued during browser OAuth redirect. Prevents token leakage in URLs.",
+)
+async def exchange_auth_code(
+    payload: Optional[AuthExchangeRequest] = None,
+    code: Optional[str] = Query(default=None),
+    response: Response = None,
+) -> TokenResponse:
+    # AR-017: Pop and invalidate single-use code immediately
+    _cleanup_expired_auth_codes()
+    raw_code = (payload.code if payload and payload.code else code) or ""
+    if not raw_code:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Exchange code is required.",
+        )
+
+    entry = _ONE_TIME_AUTH_CODES.pop(raw_code, None)
+    if not entry:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Invalid or expired authentication exchange code.",
+        )
+
+    token_resp, exp_time = entry
+    if time.time() > exp_time:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Authentication exchange code has expired.",
+        )
+
+    if response:
+        response.set_cookie(
+            key="portfolio_session",
+            value=token_resp.access_token,
+            httponly=True,
+            samesite="lax",
+            max_age=settings.JWT_EXPIRATION_HOURS * 3600,
+            path="/",
+        )
+
+    return token_resp
 
 
 @router.get(
@@ -361,13 +424,19 @@ async def oauth_callback(
         }
     )
 
-    # AR-005: If browser request or response_mode=redirect, redirect to frontend with token
+    token_resp_obj = TokenResponse(access_token=jwt_token, token_type="bearer", user=user)
+
+    # AR-005 & AR-017: If browser request or response_mode=redirect, issue single-use opaque code
     accept_header = request.headers.get("accept", "")
     if "text/html" in accept_header or response_mode == "redirect":
+        _cleanup_expired_auth_codes()
+        auth_code = secrets.token_urlsafe(32)
+        _ONE_TIME_AUTH_CODES[auth_code] = (token_resp_obj, time.time() + 60.0)
+
         dest_url = (
-            f"{settings.FRONTEND_URL}/admin?oauth_token={jwt_token}"
+            f"{settings.FRONTEND_URL}/admin?auth_code={auth_code}"
             if role == "admin"
-            else f"{settings.FRONTEND_URL}/?oauth_token={jwt_token}"
+            else f"{settings.FRONTEND_URL}/?auth_code={auth_code}"
         )
         redirect_resp = RedirectResponse(url=dest_url, status_code=302)
         redirect_resp.set_cookie(
@@ -392,7 +461,7 @@ async def oauth_callback(
         )
         response.delete_cookie(key="oauth_state", path="/")
 
-    return TokenResponse(access_token=jwt_token, token_type="bearer", user=user)
+    return token_resp_obj
 
 
 @router.get(

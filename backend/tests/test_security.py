@@ -1,4 +1,6 @@
 import datetime
+import urllib.parse
+import jwt
 import pytest
 from httpx import ASGITransport, AsyncClient
 
@@ -113,6 +115,42 @@ async def test_ar_001_dev_login_rejected_when_not_allowed():
 
 
 @pytest.mark.asyncio
+async def test_ar_002_reject_default_secrets_in_production(monkeypatch):
+    """
+    AR-002 Regression Test:
+    Proves that when ENVIRONMENT='production' (and ALLOW_DEV_AUTH=False):
+    1. A JWT signed with the public insecure default 'dev-jwt-secret-key-change-in-prod' is rejected:
+       decode_access_token returns None, and an admin endpoint (/api/admin/projects) returns 401.
+    2. verify_worker_secret('dev-worker-secret-key') returns False.
+    """
+    monkeypatch.setattr(settings, "ENVIRONMENT", "production")
+    monkeypatch.setattr(settings, "ALLOW_DEV_AUTH", False)
+
+    forged_payload = {
+        "sub": str(settings.ADMIN_GITHUB_ID),
+        "id": str(settings.ADMIN_GITHUB_ID),
+        "username": "lucasvasconcelos",
+        "role": "admin",
+        "oauth_provider": "github",
+        "oauth_user_id": str(settings.ADMIN_GITHUB_ID),
+        "exp": int(datetime.datetime.now(datetime.timezone.utc).timestamp()) + 3600,
+    }
+    forged_token = jwt.encode(forged_payload, "dev-jwt-secret-key-change-in-prod", algorithm="HS256")
+
+    # decode_access_token must return None because production rejects known default secrets
+    assert decode_access_token(forged_token) is None
+
+    # Admin route must reject forged token with 401 Unauthorized
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        resp = await ac.get("/api/admin/projects", headers={"Authorization": f"Bearer {forged_token}"})
+        assert resp.status_code == 401
+
+    # Worker secret verification must fail closed on public default secret
+    assert verify_worker_secret("dev-worker-secret-key") is False
+
+
+@pytest.mark.asyncio
 async def test_ar_007_oauth_callback_requires_oauth_state_cookie():
     """
     AR-007 Regression Test:
@@ -166,3 +204,51 @@ def test_ar_013_prompt_injection_xml_delimiter_escaping():
     assert built_prompt.count("</untrusted_repo_context>") == 1
     # 2. Inside the serialized JSON, it was escaped to \u003c and \u003e
     assert "\\u003c/untrusted_repo_context\\u003e" in built_prompt
+
+
+@pytest.mark.asyncio
+async def test_ar_017_browser_oauth_callback_uses_one_time_exchange_code():
+    """
+    AR-017 Regression Test:
+    Proves that browser-mode /callback (Accept: text/html):
+    1. Redirects (302) with ?auth_code= and NEVER leaks oauth_token= or eyJ JWT in the Location header.
+    2. Calling POST /api/auth/exchange with the auth_code returns 200 with TokenResponse.
+    3. Replaying the exact same auth_code returns 403 Forbidden.
+    """
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as ac:
+        # Step 1: initiate login to obtain valid oauth_state cookie
+        resp_login = await ac.get("/api/auth/github/login")
+        assert resp_login.status_code == 200
+        state = resp_login.json()["state"]
+
+        # Step 2: callback with Accept: text/html simulating browser navigation
+        resp_callback = await ac.get(
+            f"/api/auth/github/callback?code=mock_code&state={state}",
+            headers={"Accept": "text/html,application/xhtml+xml"},
+            follow_redirects=False,
+        )
+        assert resp_callback.status_code == 302
+        loc = resp_callback.headers["location"]
+        assert "auth_code=" in loc
+        assert "oauth_token=" not in loc
+        assert "eyJ" not in loc
+
+        # Extract auth_code query parameter
+        parsed = urllib.parse.urlparse(loc)
+        qs = urllib.parse.parse_qs(parsed.query)
+        auth_code = qs["auth_code"][0]
+        assert auth_code is not None
+
+        # Step 3: exchange one-time code
+        resp_exchange = await ac.post("/api/auth/exchange", json={"code": auth_code})
+        assert resp_exchange.status_code == 200
+        data = resp_exchange.json()
+        assert "access_token" in data
+        assert data["token_type"] == "bearer"
+        assert "user" in data
+
+        # Step 4: replay exact same code -> must fail with 403 Forbidden
+        resp_replay = await ac.post("/api/auth/exchange", json={"code": auth_code})
+        assert resp_replay.status_code == 403
+        assert "Invalid or expired" in resp_replay.json()["detail"]

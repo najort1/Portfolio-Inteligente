@@ -62,9 +62,21 @@ export interface BusinessCopy {
 
 export interface TechnicalCopy {
   architecture_summary: string;
-  key_patterns: string;
-  tech_highlights: string;
+  key_patterns: string | string[];
+  tech_highlights: string | string[];
   trade_offs: string;
+}
+
+/**
+ * Safely normalizes key_patterns / tech_highlights which may arrive as string or string[]
+ */
+export function normalizeListField(field?: string | string[] | null): string[] {
+  if (!field) return [];
+  if (Array.isArray(field)) return field.filter(Boolean);
+  return field
+    .split(/\r?\n|;/)
+    .map((s) => s.replace(/^[-*•\d.]\s*/, "").trim())
+    .filter(Boolean);
 }
 
 export interface ProjectPublic {
@@ -120,6 +132,34 @@ export interface ProjectAdmin extends ProjectPublic {
   human_overrides: Record<string, unknown>;
 }
 
+export interface ProjectCreateInput {
+  title: string;
+  slug?: string;
+  source?: ProjectSource;
+  status?: ProjectStatus;
+  is_locked?: boolean;
+  is_featured?: boolean;
+  display_order?: number;
+  detected_stack?: string[];
+  business_copy?: BusinessCopy | null;
+  technical_copy?: TechnicalCopy | null;
+  mermaid_diagram?: string | null;
+}
+
+export interface ProjectUpdateInput {
+  title?: string;
+  slug?: string;
+  status?: ProjectStatus;
+  is_locked?: boolean;
+  is_featured?: boolean;
+  display_order?: number;
+  detected_stack?: string[];
+  business_copy?: BusinessCopy | null;
+  technical_copy?: TechnicalCopy | null;
+  mermaid_diagram?: string | null;
+  human_overrides?: Record<string, unknown>;
+}
+
 export interface GraphNode {
   id: string;
   name: string;
@@ -159,7 +199,7 @@ export interface ReferencePublic {
 }
 
 export interface ReferenceAdmin extends ReferencePublic {
-  oauth_provider: "github" | "linkedin";
+  oauth_provider: "github" | "linkedin" | string;
   oauth_user_id: string;
   status: ReferenceStatus;
   updated_at: string;
@@ -185,6 +225,11 @@ export interface AuthUser {
   id: string;
   username: string;
   role: "admin" | "guest";
+  oauth_provider?: "github" | "linkedin" | string;
+  oauth_user_id?: string;
+  author_name?: string;
+  author_avatar_url?: string | null;
+  author_profile_url?: string | null;
 }
 
 export interface HealthCheckResponse {

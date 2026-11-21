@@ -17,6 +17,7 @@ from app.schemas.reference import (
     ReferencePublicResponse,
 )
 from app.schemas.sync_run import SyncRunResponse
+from app.schemas.graph import GraphData, GraphLink, GraphNode
 
 __all__ = [
     "HealthResponse",
@@ -32,4 +33,7 @@ __all__ = [
     "ReferencePublicResponse",
     "ReferenceAdminResponse",
     "SyncRunResponse",
+    "GraphData",
+    "GraphNode",
+    "GraphLink",
 ]

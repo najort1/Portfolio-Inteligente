@@ -37,6 +37,7 @@ htmlcov/
 node_modules/
 frontend/.next/
 frontend/out/
+*.tsbuildinfo
 .npm/
 .pnpm-store/
 npm-debug.log*

@@ -1,0 +1,368 @@
+import uuid
+from typing import Any, Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, status
+from pydantic import BaseModel, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_db, require_admin
+from app.core.resolver import resolve_project
+from app.models.project import Project
+from app.models.reference import Reference
+from app.models.site_settings import SiteSettings
+from app.models.sync_run import SyncRun
+from app.schemas.auth import AuthUser
+from app.schemas.project import ProjectAdminResponse
+from app.schemas.reference import ReferenceAdminResponse
+from app.schemas.site_settings import SiteSettingsAdminResponse
+from app.schemas.sync_run import SyncRunResponse
+from app.services.curator import run_curation_sync, trigger_frontend_revalidation
+
+router = APIRouter(prefix="/api/admin", tags=["Admin"], dependencies=[Depends(require_admin)])
+
+
+class UpdateSiteSettingsRequest(BaseModel):
+    owner_name: Optional[str] = None
+    owner_title: Optional[str] = None
+    avatar_url: Optional[str] = None
+    github_url: Optional[str] = None
+    linkedin_url: Optional[str] = None
+    email: Optional[str] = None
+    business_headline: Optional[str] = None
+    business_bio: Optional[str] = None
+    business_summary: Optional[str] = None
+    technical_headline: Optional[str] = None
+    technical_bio: Optional[str] = None
+    technical_summary: Optional[str] = None
+    judge_config: Optional[Dict[str, Any]] = None
+
+
+class CreateManualProjectRequest(BaseModel):
+    slug: str
+    title: str
+    is_locked: bool = True
+    is_featured: bool = False
+    display_order: int = 0
+    status: str = "APPROVED"
+    primary_language: Optional[str] = None
+    detected_stack: List[str] = Field(default_factory=list)
+    business_copy: Optional[Dict[str, Any]] = None
+    technical_copy: Optional[Dict[str, Any]] = None
+    mermaid_diagram: Optional[str] = None
+    technical_justification: Optional[str] = None
+
+
+class UpdateProjectRequest(BaseModel):
+    title: Optional[str] = None
+    status: Optional[str] = None
+    is_locked: Optional[bool] = None
+    is_featured: Optional[bool] = None
+    display_order: Optional[int] = None
+    human_overrides: Optional[Dict[str, Any]] = None
+    business_copy: Optional[Dict[str, Any]] = None
+    technical_copy: Optional[Dict[str, Any]] = None
+    detected_stack: Optional[List[str]] = None
+    mermaid_diagram: Optional[str] = None
+
+
+class ModerateReferenceRequest(BaseModel):
+    status: Optional[str] = Field(default=None, description="'PUBLISHED' | 'REJECTED' | 'PENDING'")
+    is_featured: Optional[bool] = None
+
+
+class TriggerSyncRequest(BaseModel):
+    full_rescan: Optional[bool] = False
+    force: Optional[bool] = False
+    dry_run: Optional[bool] = False
+
+
+def _to_project_admin_response(p: Project) -> ProjectAdminResponse:
+    rp = resolve_project(p)
+    return ProjectAdminResponse(
+        id=p.id,
+        slug=p.slug,
+        source=p.source,
+        github_repo_id=p.github_repo_id,
+        github_repo_name=p.github_repo_name,
+        github_repo_url=p.github_repo_url,
+        last_commit_sha=p.last_commit_sha,
+        stars=p.stars,
+        forks=p.forks,
+        primary_language=p.primary_language,
+        status=rp.status,
+        is_locked=p.is_locked,
+        is_featured=rp.is_featured,
+        display_order=rp.display_order,
+        title=rp.title,
+        ai_score=p.ai_score,
+        detected_stack=rp.detected_stack,
+        business_copy=rp.business_copy,
+        technical_copy=rp.technical_copy,
+        mermaid_diagram=rp.mermaid_diagram,
+        created_at=p.created_at,
+        updated_at=p.updated_at,
+        ai_status=p.ai_status,
+        ai_technical_justification=p.ai_technical_justification,
+        ai_rejection_roast=p.ai_rejection_roast,
+        ai_detected_stack=p.ai_detected_stack or [],
+        ai_business_copy=p.ai_business_copy,
+        ai_technical_copy=p.ai_technical_copy,
+        ai_mermaid_diagram=p.ai_mermaid_diagram,
+        human_overrides=p.human_overrides or {},
+    )
+
+
+# 1. Site Settings
+@router.get("/site-settings", response_model=SiteSettingsAdminResponse)
+async def get_admin_site_settings(db: AsyncSession = Depends(get_db)):
+    stmt = select(SiteSettings).where(SiteSettings.id == 1)
+    res = await db.execute(stmt)
+    s = res.scalar_one_or_none()
+    if not s:
+        raise HTTPException(status_code=404, detail="Site settings not found.")
+    return SiteSettingsAdminResponse.model_validate(s)
+
+
+@router.put("/site-settings", response_model=SiteSettingsAdminResponse)
+async def update_admin_site_settings(
+    payload: UpdateSiteSettingsRequest, db: AsyncSession = Depends(get_db)
+):
+    stmt = select(SiteSettings).where(SiteSettings.id == 1)
+    res = await db.execute(stmt)
+    s = res.scalar_one_or_none()
+    if not s:
+        raise HTTPException(status_code=404, detail="Site settings not found.")
+
+    for field, val in payload.model_dump(exclude_unset=True).items():
+        setattr(s, field, val)
+
+    await db.commit()
+    await db.refresh(s)
+    await trigger_frontend_revalidation()
+    return SiteSettingsAdminResponse.model_validate(s)
+
+
+# 2. Projects Management
+@router.get("/projects", response_model=List[ProjectAdminResponse])
+async def list_admin_projects(db: AsyncSession = Depends(get_db)):
+    stmt = select(Project).order_by(Project.display_order.asc(), Project.created_at.desc())
+    res = await db.execute(stmt)
+    projects = res.scalars().all()
+    return [_to_project_admin_response(p) for p in projects]
+
+
+@router.post("/projects", response_model=ProjectAdminResponse, status_code=status.HTTP_201_CREATED)
+async def create_manual_project(payload: CreateManualProjectRequest, db: AsyncSession = Depends(get_db)):
+    # Check slug collision
+    stmt = select(Project).where(Project.slug == payload.slug)
+    res = await db.execute(stmt)
+    if res.scalar_one_or_none():
+        raise HTTPException(status_code=409, detail=f"Project with slug '{payload.slug}' already exists.")
+
+    human_overrides = {
+        "title": payload.title,
+        "status": payload.status,
+        "is_featured": payload.is_featured,
+        "display_order": payload.display_order,
+    }
+    if payload.business_copy:
+        human_overrides["business_copy"] = payload.business_copy
+    if payload.technical_copy:
+        human_overrides["technical_copy"] = payload.technical_copy
+    if payload.detected_stack:
+        human_overrides["detected_stack"] = payload.detected_stack
+    if payload.mermaid_diagram:
+        human_overrides["mermaid_diagram"] = payload.mermaid_diagram
+    if payload.technical_justification:
+        human_overrides["technical_justification"] = payload.technical_justification
+
+    new_project = Project(
+        id=uuid.uuid4(),
+        slug=payload.slug,
+        source="MANUAL",
+        title=payload.title,
+        status=payload.status,
+        is_locked=payload.is_locked,
+        is_featured=payload.is_featured,
+        display_order=payload.display_order,
+        primary_language=payload.primary_language,
+        ai_detected_stack=payload.detected_stack,
+        ai_business_copy=payload.business_copy,
+        ai_technical_copy=payload.technical_copy,
+        ai_mermaid_diagram=payload.mermaid_diagram,
+        ai_technical_justification=payload.technical_justification,
+        human_overrides=human_overrides,
+    )
+    db.add(new_project)
+    await db.commit()
+    await db.refresh(new_project)
+    await trigger_frontend_revalidation([new_project.slug])
+    return _to_project_admin_response(new_project)
+
+
+@router.get("/projects/{project_id}", response_model=ProjectAdminResponse)
+async def get_admin_project(project_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    return _to_project_admin_response(p)
+
+
+@router.put("/projects/{project_id}", response_model=ProjectAdminResponse)
+@router.patch("/projects/{project_id}", response_model=ProjectAdminResponse)
+async def update_admin_project(
+    project_id: uuid.UUID,
+    payload: UpdateProjectRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    overrides = dict(p.human_overrides or {})
+
+    if payload.is_locked is not None:
+        p.is_locked = payload.is_locked
+
+    # Apply overrides directly or via helper fields
+    if payload.title is not None:
+        overrides["title"] = payload.title
+    if payload.status is not None:
+        overrides["status"] = payload.status
+        p.status = payload.status
+    if payload.is_featured is not None:
+        overrides["is_featured"] = payload.is_featured
+        p.is_featured = payload.is_featured
+    if payload.display_order is not None:
+        overrides["display_order"] = payload.display_order
+        p.display_order = payload.display_order
+    if payload.business_copy is not None:
+        overrides["business_copy"] = payload.business_copy
+    if payload.technical_copy is not None:
+        overrides["technical_copy"] = payload.technical_copy
+    if payload.detected_stack is not None:
+        overrides["detected_stack"] = payload.detected_stack
+    if payload.mermaid_diagram is not None:
+        overrides["mermaid_diagram"] = payload.mermaid_diagram
+    if payload.human_overrides is not None:
+        overrides.update(payload.human_overrides)
+
+    p.human_overrides = overrides
+
+    await db.commit()
+    await db.refresh(p)
+    await trigger_frontend_revalidation([p.slug])
+    return _to_project_admin_response(p)
+
+
+@router.delete("/projects/{project_id}")
+async def delete_admin_project(project_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+    slug = p.slug
+    await db.delete(p)
+    await db.commit()
+    await trigger_frontend_revalidation([slug])
+    return {"message": "Project deleted successfully", "id": str(project_id)}
+
+
+@router.post("/projects/{project_id}/reset-overrides", response_model=ProjectAdminResponse)
+async def reset_project_overrides(project_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    p = await db.get(Project, project_id)
+    if not p:
+        raise HTTPException(status_code=404, detail="Project not found")
+
+    p.human_overrides = {}
+    if p.ai_status:
+        p.status = p.ai_status
+
+    await db.commit()
+    await db.refresh(p)
+    await trigger_frontend_revalidation([p.slug])
+    return _to_project_admin_response(p)
+
+
+# 3. References Moderation
+@router.get("/references", response_model=List[ReferenceAdminResponse])
+async def list_admin_references(
+    status_filter: Optional[str] = Query(default=None, alias="status"),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(Reference).order_by(Reference.created_at.desc())
+    if status_filter:
+        stmt = stmt.where(Reference.status == status_filter.upper())
+    res = await db.execute(stmt)
+    refs = res.scalars().all()
+    return [ReferenceAdminResponse.model_validate(r) for r in refs]
+
+
+@router.patch("/references/{reference_id}", response_model=ReferenceAdminResponse)
+@router.put("/references/{reference_id}", response_model=ReferenceAdminResponse)
+async def moderate_reference(
+    reference_id: uuid.UUID,
+    payload: ModerateReferenceRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    ref = await db.get(Reference, reference_id)
+    if not ref:
+        raise HTTPException(status_code=404, detail="Reference not found")
+
+    if payload.status:
+        valid_statuses = ("PENDING", "PUBLISHED", "REJECTED")
+        if payload.status.upper() not in valid_statuses:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid status '{payload.status}'. Allowed: {valid_statuses}",
+            )
+        ref.status = payload.status.upper()
+
+    if payload.is_featured is not None:
+        ref.is_featured = payload.is_featured
+
+    await db.commit()
+    await db.refresh(ref)
+    await trigger_frontend_revalidation()
+    return ReferenceAdminResponse.model_validate(ref)
+
+
+@router.delete("/references/{reference_id}")
+async def delete_admin_reference(reference_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    ref = await db.get(Reference, reference_id)
+    if not ref:
+        raise HTTPException(status_code=404, detail="Reference not found")
+    await db.delete(ref)
+    await db.commit()
+    await trigger_frontend_revalidation()
+    return {"message": "Reference deleted successfully", "id": str(reference_id)}
+
+
+# 4. Curation Pipeline Trigger & Runs
+@router.post("/sync", response_model=SyncRunResponse)
+async def trigger_admin_sync(
+    body: Optional[TriggerSyncRequest] = None,
+    dry_run: bool = Query(default=False),
+    force: bool = Query(default=False),
+    db: AsyncSession = Depends(get_db),
+):
+    actual_dry_run = dry_run or (body.dry_run if body and body.dry_run is not None else False)
+    actual_force = force or ((body.force or body.full_rescan) if body else False)
+
+    sync_run = await run_curation_sync(
+        session=db,
+        trigger_type="MANUAL_ADMIN",
+        dry_run=actual_dry_run,
+        force=actual_force,
+    )
+    return SyncRunResponse.model_validate(sync_run)
+
+
+@router.get("/sync/runs", response_model=List[SyncRunResponse])
+async def list_admin_sync_runs(
+    limit: int = Query(default=20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(SyncRun).order_by(SyncRun.started_at.desc()).limit(limit)
+    res = await db.execute(stmt)
+    runs = res.scalars().all()
+    return [SyncRunResponse.model_validate(r) for r in runs]

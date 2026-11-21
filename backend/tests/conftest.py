@@ -8,6 +8,11 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 
+from app.config import settings
+
+# Force test environment in pytest session
+settings.ENVIRONMENT = "test"
+
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app as fastapi_app
@@ -48,6 +53,10 @@ async def test_engine():
 
 @pytest_asyncio.fixture
 async def db_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
+    async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+
     session_factory = async_sessionmaker(
         bind=test_engine,
         expire_on_commit=False,
@@ -59,6 +68,10 @@ async def db_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
 
 @pytest_asyncio.fixture
 async def seeded_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
+    async with test_engine.begin() as conn:
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+
     session_factory = async_sessionmaker(
         bind=test_engine,
         expire_on_commit=False,

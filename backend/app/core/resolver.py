@@ -203,7 +203,9 @@ def apply_ai_evaluation_to_project(
     eval_status = eval_result.get("status") or eval_result.get("ai_status")
     if eval_status:
         project.ai_status = eval_status
-        project.status = eval_status
+        # Only update project.status if no human override has claimed it
+        if not project.human_overrides or "status" not in project.human_overrides:
+            project.status = eval_status
 
     if "technical_justification" in eval_result:
         project.ai_technical_justification = eval_result["technical_justification"]

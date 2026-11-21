@@ -1,23 +1,42 @@
 import os
-from typing import List
+from typing import List, Optional
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     DATABASE_URL: str = "sqlite+aiosqlite:///./portfolio_dev.db"
-    DATABASE_URL_SYNC: str | None = None
+    DATABASE_URL_SYNC: Optional[str] = None
     ADMIN_TOKEN: str = "dev-admin-secret-token"
-    GEMINI_API_KEY: str | None = None
-    GITHUB_CLIENT_ID: str | None = None
-    GITHUB_CLIENT_SECRET: str | None = None
-    LINKEDIN_CLIENT_ID: str | None = None
-    LINKEDIN_CLIENT_SECRET: str | None = None
+    ADMIN_GITHUB_ID: int = 100001
+    JWT_SECRET_KEY: str = "dev-jwt-secret-key-change-in-prod"
+    JWT_ALGORITHM: str = "HS256"
+    JWT_EXPIRATION_HOURS: int = 168  # 7 days
+    WORKER_SECRET: str = "dev-worker-secret-key"
+
+    # AI & GitHub
+    GEMINI_API_KEY: Optional[str] = None
+    GITHUB_USERNAME: str = "octocat"
+    GITHUB_TOKEN: Optional[str] = None
+
+    # OAuth Providers
+    GITHUB_CLIENT_ID: Optional[str] = None
+    GITHUB_CLIENT_SECRET: Optional[str] = None
+    LINKEDIN_CLIENT_ID: Optional[str] = None
+    LINKEDIN_CLIENT_SECRET: Optional[str] = None
+
+    # URLs & Networking
+    FRONTEND_URL: str = "http://localhost:3000"
+    BACKEND_URL: str = "http://localhost:8000"
     CORS_ORIGINS: List[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",
         "http://localhost:8000",
     ]
+
+    # Curation Scheduler
+    ENABLE_SCHEDULER: bool = False
+    SCHEDULER_INTERVAL_MINUTES: int = 60
 
     model_config = SettingsConfigDict(
         env_file=".env",

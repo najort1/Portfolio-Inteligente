@@ -1,13 +1,19 @@
+import uuid
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_db
+from app.api.deps import get_current_user, get_db
 from app.core.resolver import resolve_project
+from app.core.security import sanitize_user_text
 from app.models.project import Project
+from app.models.reference import Reference
 from app.models.site_settings import SiteSettings
+from app.schemas.auth import AuthUser
+from app.schemas.graph import GraphData, GraphLink, GraphNode
 from app.schemas.project import ProjectCemeteryResponse, ProjectPublicResponse
+from app.schemas.reference import ReferenceCreate, ReferencePublicResponse
 from app.schemas.site_settings import SiteSettingsPublicResponse
 
 router = APIRouter(prefix="/api/public", tags=["Public"])
@@ -38,33 +44,60 @@ async def get_public_site_settings(
 @router.get(
     "/projects",
     response_model=List[ProjectPublicResponse],
-    summary="List public resolved projects",
+    summary="List public resolved approved projects",
     description=(
-        "Returns public projects resolved through the Core Resolver (human overrides applied). "
-        "Defaults to APPROVED projects. Can filter by status (e.g. APPROVED or REJECTED)."
+        "Returns public projects resolved through the Core Resolver. "
+        "Strictly only returns APPROVED projects. Rejects requests for non-approved statuses."
     ),
 )
 async def list_public_projects(
     status_filter: Optional[str] = Query(
-        default="APPROVED",
+        default=None,
         alias="status",
-        description="Filter by resolved project status (e.g. APPROVED, REJECTED)",
+        description="Filter by project status. Only APPROVED is publicly accessible.",
+    ),
+    featured_only: Optional[bool] = Query(
+        default=None,
+        description="Filter by featured flag.",
+    ),
+    tech: Optional[str] = Query(
+        default=None,
+        description="Filter by technology in detected_stack (case-insensitive).",
     ),
     db: AsyncSession = Depends(get_db),
 ) -> List[ProjectPublicResponse]:
+    # Security constraint: only APPROVED projects can ever be returned on this endpoint
+    if status_filter and status_filter.upper() != "APPROVED":
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Public projects endpoint only provides APPROVED projects. For rejected projects, use /api/public/cemetery.",
+        )
+
     stmt = select(Project).order_by(Project.display_order.asc(), Project.created_at.desc())
     result = await db.execute(stmt)
     projects = result.scalars().all()
 
+    # Resolve all projects deterministically
     resolved_list = [resolve_project(p) for p in projects]
 
-    if status_filter:
+    # Filter strictly to APPROVED projects
+    resolved_list = [rp for rp in resolved_list if rp.status.upper() == "APPROVED"]
+
+    # Optional featured filter
+    if featured_only is not None:
+        resolved_list = [rp for rp in resolved_list if rp.is_featured is featured_only]
+
+    # Optional technology filter
+    if tech:
+        target_tech = tech.strip().lower()
         resolved_list = [
-            rp for rp in resolved_list if rp.status.upper() == status_filter.upper()
+            rp
+            for rp in resolved_list
+            if any(target_tech == t.lower() for t in rp.detected_stack)
         ]
 
-    # Sort deterministically by effective display_order then created_at
-    resolved_list.sort(key=lambda x: (x.display_order, x.created_at or 0))
+    # Deterministic sort: display_order ascending, then created_at descending
+    resolved_list.sort(key=lambda x: (x.display_order, str(x.created_at or "")))
 
     return [
         ProjectPublicResponse(
@@ -96,10 +129,15 @@ async def list_public_projects(
 
 
 @router.get(
-    "/projects/cemetery",
+    "/cemetery",
     response_model=List[ProjectCemeteryResponse],
     summary="List rejected projects for the CRUD Cemetery",
     description="Returns projects rejected by AI/Judge with funny roasts and objective technical justifications.",
+)
+@router.get(
+    "/projects/cemetery",
+    response_model=List[ProjectCemeteryResponse],
+    summary="List rejected projects for the CRUD Cemetery (alias)",
 )
 async def list_cemetery_projects(
     db: AsyncSession = Depends(get_db),
@@ -136,6 +174,7 @@ async def list_cemetery_projects(
     "/projects/{slug}",
     response_model=ProjectPublicResponse,
     summary="Get single resolved project by slug",
+    description="Returns a single approved project. Non-approved projects return 404.",
 )
 async def get_project_by_slug(
     slug: str,
@@ -152,6 +191,13 @@ async def get_project_by_slug(
         )
 
     rp = resolve_project(project)
+
+    # Security check: never leak non-approved projects by slug
+    if rp.status.upper() != "APPROVED":
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"Project with slug '{slug}' not found",
+        )
 
     return ProjectPublicResponse(
         id=rp.id,
@@ -177,3 +223,151 @@ async def get_project_by_slug(
         created_at=rp.created_at,
         updated_at=rp.updated_at,
     )
+
+
+@router.get(
+    "/graph",
+    response_model=GraphData,
+    summary="Get interactive architecture and technology graph data",
+    description="Generates nodes and links from all resolved approved projects and their tech stacks.",
+)
+async def get_public_graph_data(
+    db: AsyncSession = Depends(get_db),
+) -> GraphData:
+    stmt = select(Project).order_by(Project.display_order.asc())
+    result = await db.execute(stmt)
+    projects = result.scalars().all()
+
+    resolved_projects = [
+        resolve_project(p) for p in projects if resolve_project(p).status.upper() == "APPROVED"
+    ]
+
+    nodes_map = {}
+    links = []
+
+    for p in resolved_projects:
+        proj_node_id = f"proj-{p.slug}"
+        if proj_node_id not in nodes_map:
+            nodes_map[proj_node_id] = GraphNode(
+                id=proj_node_id,
+                name=p.title,
+                group="project",
+                val=18.0 + (p.stars * 0.1),
+                color="#38bdf8",
+                slug=p.slug,
+            )
+
+        for tech in p.detected_stack:
+            tech_clean = tech.strip()
+            tech_node_id = f"tech-{tech_clean.lower().replace(' ', '-')}"
+            if tech_node_id not in nodes_map:
+                nodes_map[tech_node_id] = GraphNode(
+                    id=tech_node_id,
+                    name=tech_clean,
+                    group="technology",
+                    val=10.0,
+                    color="#818cf8",
+                )
+            else:
+                nodes_map[tech_node_id].val += 2.0
+
+            links.append(
+                GraphLink(
+                    source=proj_node_id,
+                    target=tech_node_id,
+                    relationship="USES",
+                )
+            )
+
+    return GraphData(nodes=list(nodes_map.values()), links=links)
+
+
+@router.get(
+    "/references",
+    response_model=List[ReferencePublicResponse],
+    summary="List published social references and peer recommendations",
+    description="Returns only approved and published references, ordered by is_featured DESC, created_at DESC.",
+)
+async def list_public_references(
+    project_id: Optional[uuid.UUID] = Query(default=None, description="Filter by linked project UUID"),
+    db: AsyncSession = Depends(get_db),
+) -> List[ReferencePublicResponse]:
+    stmt = select(Reference).where(Reference.status == "PUBLISHED")
+    if project_id:
+        stmt = stmt.where(Reference.project_id == project_id)
+
+    stmt = stmt.order_by(Reference.is_featured.desc(), Reference.created_at.desc())
+    result = await db.execute(stmt)
+    refs = result.scalars().all()
+
+    return [ReferencePublicResponse.model_validate(r) for r in refs]
+
+
+@router.post(
+    "/references",
+    response_model=ReferencePublicResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit a peer recommendation / social reference",
+    description="Requires authenticated user session. Identity is bound from the OAuth token. Enforces 1 reference per account.",
+)
+async def create_reference(
+    payload: ReferenceCreate,
+    current_user: AuthUser = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+) -> ReferencePublicResponse:
+    # 1. Check if user already submitted a reference
+    existing_stmt = select(Reference).where(
+        Reference.oauth_provider == current_user.oauth_provider,
+        Reference.oauth_user_id == current_user.oauth_user_id,
+    )
+    existing_res = await db.execute(existing_stmt)
+    if existing_res.scalar_one_or_none():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A reference from this social account has already been submitted.",
+        )
+
+    # 2. Sanitize user text and enforce content boundaries
+    sanitized_content = sanitize_user_text(payload.content)
+    if len(sanitized_content) < 10 or len(sanitized_content) > 1500:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Reference content must be between 10 and 1500 characters after sanitization.",
+        )
+
+    sanitized_rel = sanitize_user_text(payload.relationship_type)
+    if not sanitized_rel:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Relationship type is required.",
+        )
+
+    # 3. If project_id provided, verify project exists
+    if payload.project_id:
+        p_stmt = select(Project).where(Project.id == payload.project_id)
+        p_res = await db.execute(p_stmt)
+        if not p_res.scalar_one_or_none():
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail=f"Referenced project {payload.project_id} not found.",
+            )
+
+    # 4. Create new pending reference
+    new_ref = Reference(
+        id=uuid.uuid4(),
+        oauth_provider=current_user.oauth_provider,
+        oauth_user_id=current_user.oauth_user_id,
+        author_name=current_user.author_name,
+        author_avatar_url=current_user.author_avatar_url,
+        author_profile_url=current_user.author_profile_url,
+        relationship_type=sanitized_rel,
+        content=sanitized_content,
+        project_id=payload.project_id,
+        status="PENDING",
+        is_featured=False,
+    )
+    db.add(new_ref)
+    await db.commit()
+    await db.refresh(new_ref)
+
+    return ReferencePublicResponse.model_validate(new_ref)

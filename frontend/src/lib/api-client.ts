@@ -53,6 +53,7 @@ async function safeFetch<T>(
     };
 
     if (nextTags && nextTags.length > 0) {
+      delete fetchOptions.cache;
       (fetchOptions as any).next = { tags: nextTags, revalidate: 60 };
     }
 
@@ -97,7 +98,6 @@ async function safeFetch<T>(
 export async function getPublicSiteSettings(): Promise<SiteSettings | null> {
   const res = await safeFetch<SiteSettings>("/api/public/site-settings", {
     nextTags: ["site-settings"],
-    cache: "no-store",
   });
   return res.data;
 }
@@ -108,7 +108,6 @@ export async function getPublicProjects(
   const query = statusFilter ? `?status=${encodeURIComponent(statusFilter)}` : "";
   const res = await safeFetch<ProjectPublic[]>(`/api/public/projects${query}`, {
     nextTags: ["projects"],
-    cache: "no-store",
   });
   return res.data || [];
 }
@@ -118,7 +117,6 @@ export async function getPublicProjectBySlug(
 ): Promise<ProjectPublic | null> {
   const res = await safeFetch<ProjectPublic>(`/api/public/projects/${encodeURIComponent(slug)}`, {
     nextTags: ["projects", `project-${slug}`],
-    cache: "no-store",
   });
   return res.data;
 }
@@ -126,7 +124,6 @@ export async function getPublicProjectBySlug(
 export async function getPublicCemetery(): Promise<ProjectCemetery[]> {
   const res = await safeFetch<ProjectCemetery[]>("/api/public/cemetery", {
     nextTags: ["cemetery"],
-    cache: "no-store",
   });
   return res.data || [];
 }
@@ -134,7 +131,6 @@ export async function getPublicCemetery(): Promise<ProjectCemetery[]> {
 export async function getPublicGraphData(): Promise<GraphData> {
   const res = await safeFetch<GraphData>("/api/public/graph", {
     nextTags: ["graph"],
-    cache: "no-store",
   });
   return res.data || { nodes: [], links: [] };
 }
@@ -145,7 +141,6 @@ export async function getPublicReferences(
   const query = projectId ? `?project_id=${encodeURIComponent(projectId)}` : "";
   const res = await safeFetch<ReferencePublic[]>(`/api/public/references${query}`, {
     nextTags: ["references"],
-    cache: "no-store",
   });
   return res.data || [];
 }

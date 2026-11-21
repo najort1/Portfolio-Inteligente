@@ -42,9 +42,22 @@ export default function AdminPage() {
   const [projects, setProjects] = useState<ProjectAdmin[]>([]);
   const [loadingProjects, setLoadingProjects] = useState(false);
 
-  // Check auth on mount
+  // Check auth on mount and handle ?oauth_token= redirect handoff
   useEffect(() => {
-    const token = localStorage.getItem("admin_auth_token") || localStorage.getItem("visitor_auth_token");
+    let token = localStorage.getItem("admin_auth_token") || localStorage.getItem("visitor_auth_token");
+    if (typeof window !== "undefined") {
+      const urlParams = new URLSearchParams(window.location.search);
+      const oauthToken = urlParams.get("oauth_token");
+      if (oauthToken) {
+        token = oauthToken;
+        localStorage.setItem("admin_auth_token", oauthToken);
+        urlParams.delete("oauth_token");
+        const newSearch = urlParams.toString();
+        const newUrl = window.location.pathname + (newSearch ? `?${newSearch}` : "");
+        window.history.replaceState({}, "", newUrl);
+      }
+    }
+
     if (token) {
       setAuthToken(token);
       getCurrentUser(token)

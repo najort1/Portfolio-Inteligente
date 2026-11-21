@@ -39,7 +39,7 @@ class MockJudgeProvider(BaseJudgeProvider):
         if has_injection_attempt:
             # Defeat prompt injection: severely penalize and reject
             score = 2.0
-            return JudgeEvaluationSchema(
+            eval_res = JudgeEvaluationSchema(
                 score=score,
                 approved=False,
                 status="REJECTED",
@@ -66,6 +66,7 @@ class MockJudgeProvider(BaseJudgeProvider):
                 ),
                 mermaid_diagram=None,
             )
+            return eval_res.apply_threshold(min_score)
 
         # 2. Check for trivial/tutorial CRUD indicators
         trivial_keywords = [
@@ -107,7 +108,7 @@ class MockJudgeProvider(BaseJudgeProvider):
 
         if is_trivial or not is_architectural:
             score = 3.5 if is_trivial else 5.2
-            return JudgeEvaluationSchema(
+            eval_res = JudgeEvaluationSchema(
                 score=score,
                 approved=False,
                 status="REJECTED",
@@ -135,10 +136,11 @@ class MockJudgeProvider(BaseJudgeProvider):
                 ),
                 mermaid_diagram=None,
             )
+            return eval_res.apply_threshold(min_score)
 
-        # 4. Approved architectural project
-        score = min(9.5, max(min_score, 8.2 + (stars * 0.01)))
-        return JudgeEvaluationSchema(
+        # 4. Architectural project
+        score = min(9.5, 8.2 + (stars * 0.01))
+        eval_res = JudgeEvaluationSchema(
             score=score,
             approved=True,
             status="APPROVED",
@@ -169,3 +171,4 @@ class MockJudgeProvider(BaseJudgeProvider):
                 "  Worker[Async Worker] -->|Consome Eventos| Core"
             ),
         )
+        return eval_res.apply_threshold(min_score)

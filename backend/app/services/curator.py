@@ -25,12 +25,13 @@ async def trigger_frontend_revalidation(slugs: Optional[List[str]] = None) -> bo
     Notifies the Next.js frontend to revalidate its cache tags.
     Wrapped in a safe try/except so that a down frontend never breaks the curation process.
     """
-    url = f"{settings.FRONTEND_URL}/api/revalidate"
+    base_url = getattr(settings, "FRONTEND_INTERNAL_URL", None) or settings.FRONTEND_URL
+    url = f"{base_url}/api/revalidate"
     headers = {
         "X-Worker-Secret": settings.WORKER_SECRET,
         "Content-Type": "application/json",
     }
-    payload = {"tags": ["projects", "settings", "graph", "cemetery"]}
+    payload = {"tags": ["site-settings", "projects", "cemetery", "graph", "references"]}
     if slugs:
         payload["slugs"] = slugs
 
@@ -90,6 +91,8 @@ async def run_curation_sync(
 
         ignored_repos = [r.lower() for r in judge_config.get("ignored_repos", [])]
         max_tokens = int(judge_config.get("max_tokens_per_repo", 12000))
+        min_score = float(judge_config.get("min_score_approval", 7.0))
+        repo_errors: List[str] = []
 
         # 2. Setup dependencies
         gh_client = github_client or GitHubClient()
@@ -112,6 +115,15 @@ async def run_curation_sync(
             repo_name = repo.get("name", "")
             repo_id = repo.get("id")
             last_commit = repo.get("last_commit_sha")
+            owner = (
+                repo.get("owner", {}).get("login")
+                if isinstance(repo.get("owner"), dict)
+                else (
+                    repo.get("full_name", "").split("/")[0]
+                    if "/" in repo.get("full_name", "")
+                    else settings.GITHUB_USERNAME
+                )
+            )
 
             telemetry = {
                 "stars": repo.get("stargazers_count", 0),
@@ -155,6 +167,14 @@ async def run_curation_sync(
                     apply_ai_evaluation_to_project(existing_project, {}, telemetry)
                 continue
 
+            # AR-003: If last_commit_sha is missing from the repository summary, resolve it before SHA check
+            if not last_commit:
+                last_commit = await gh_client.resolve_latest_commit_sha(
+                    owner, repo_name, default_branch=repo.get("default_branch", "main")
+                )
+                repo["last_commit_sha"] = last_commit
+                telemetry["last_commit_sha"] = last_commit
+
             # Pre-filter: Unchanged commit SHA
             if existing_project and not force:
                 if existing_project.last_commit_sha and existing_project.last_commit_sha == last_commit:
@@ -164,57 +184,75 @@ async def run_curation_sync(
                         apply_ai_evaluation_to_project(existing_project, {}, telemetry)
                     continue
 
-            # Repository needs AI evaluation
-            sync_run.repos_analyzed_llm += 1
-            sync_run.details["logs"].append(f"Evaluating {repo_name} with AI Judge...")
+            # AR-012: Per-repository fault isolation
+            try:
+                sync_run.repos_analyzed_llm += 1
+                sync_run.details["logs"].append(f"Evaluating {repo_name} with AI Judge...")
 
-            context = await extractor.extract_context(repo, max_tokens_per_repo=max_tokens)
-            eval_result = await judge_provider.evaluate_repository(context, judge_config)
+                context = await extractor.extract_context(repo, max_tokens_per_repo=max_tokens)
+                eval_result = await judge_provider.evaluate_repository(context, judge_config)
 
-            if eval_result.status == "APPROVED":
-                sync_run.repos_approved += 1
-            else:
-                sync_run.repos_rejected += 1
+                # AR-011: enforce dynamic threshold
+                if hasattr(eval_result, "apply_threshold"):
+                    eval_result = eval_result.apply_threshold(min_score)
 
-            if not dry_run:
-                eval_dict = eval_result.model_dump()
-                if existing_project:
-                    apply_ai_evaluation_to_project(existing_project, eval_dict, telemetry)
+                if eval_result.status == "APPROVED":
+                    sync_run.repos_approved += 1
                 else:
-                    new_proj = Project(
-                        id=uuid.uuid4(),
-                        slug=repo_name,
-                        source="GITHUB_AI",
-                        github_repo_id=repo_id,
-                        github_repo_name=telemetry["github_repo_name"],
-                        github_repo_url=telemetry["github_repo_url"],
-                        last_commit_sha=last_commit,
-                        stars=telemetry["stars"],
-                        forks=telemetry["forks"],
-                        primary_language=telemetry["primary_language"],
-                        status=eval_result.status,
-                        is_locked=False,
-                        is_featured=False,
-                        display_order=10,
-                        title=repo_name.replace("-", " ").title(),
-                        ai_score=eval_result.score,
-                        ai_status=eval_result.status,
-                        ai_technical_justification=eval_result.technical_justification,
-                        ai_rejection_roast=eval_result.rejection_roast,
-                        ai_detected_stack=eval_result.detected_stack,
-                        ai_business_copy=eval_result.business_copy.model_dump()
-                        if eval_result.business_copy
-                        else None,
-                        ai_technical_copy=eval_result.technical_copy.model_dump()
-                        if eval_result.technical_copy
-                        else None,
-                        ai_mermaid_diagram=eval_result.mermaid_diagram,
-                        human_overrides={},
-                    )
-                    session.add(new_proj)
-                modified_slugs.append(repo_name)
+                    sync_run.repos_rejected += 1
 
-        sync_run.status = "SUCCESS"
+                if not dry_run:
+                    eval_dict = eval_result.model_dump()
+                    if existing_project:
+                        apply_ai_evaluation_to_project(existing_project, eval_dict, telemetry)
+                    else:
+                        new_proj = Project(
+                            id=uuid.uuid4(),
+                            slug=repo_name,
+                            source="GITHUB_AI",
+                            github_repo_id=repo_id,
+                            github_repo_name=telemetry["github_repo_name"],
+                            github_repo_url=telemetry["github_repo_url"],
+                            last_commit_sha=last_commit,
+                            stars=telemetry["stars"],
+                            forks=telemetry["forks"],
+                            primary_language=telemetry["primary_language"],
+                            status=eval_result.status,
+                            is_locked=False,
+                            is_featured=False,
+                            display_order=10,
+                            title=repo_name.replace("-", " ").title(),
+                            ai_score=eval_result.score,
+                            ai_status=eval_result.status,
+                            ai_technical_justification=eval_result.technical_justification,
+                            ai_rejection_roast=eval_result.rejection_roast,
+                            ai_detected_stack=eval_result.detected_stack,
+                            ai_business_copy=eval_result.business_copy.model_dump()
+                            if eval_result.business_copy
+                            else None,
+                            ai_technical_copy=eval_result.technical_copy.model_dump()
+                            if eval_result.technical_copy
+                            else None,
+                            ai_mermaid_diagram=eval_result.mermaid_diagram,
+                            human_overrides={},
+                        )
+                        session.add(new_proj)
+                    modified_slugs.append(repo_name)
+            except Exception as repo_exc:
+                err_str = f"{repo_name}: {str(repo_exc)}"
+                logger.error("Error analyzing repository %s: %s", repo_name, repo_exc)
+                repo_errors.append(err_str)
+                sync_run.details["logs"].append(f"Error evaluating {repo_name}: {str(repo_exc)}")
+
+        if repo_errors:
+            if sync_run.repos_analyzed_llm > len(repo_errors):
+                sync_run.status = "PARTIAL"
+            else:
+                sync_run.status = "FAILED"
+            sync_run.error_summary = "; ".join(repo_errors)
+        else:
+            sync_run.status = "SUCCESS"
+
         sync_run.completed_at = datetime.datetime.now(datetime.timezone.utc)
 
         if dry_run:
@@ -225,13 +263,13 @@ async def run_curation_sync(
                 started_at=sync_run.started_at or datetime.datetime.now(datetime.timezone.utc),
                 completed_at=sync_run.completed_at,
                 trigger_type=sync_run.trigger_type,
-                status="SUCCESS",
+                status=sync_run.status,
                 repos_scanned=sync_run.repos_scanned,
                 repos_skipped=sync_run.repos_skipped,
                 repos_analyzed_llm=sync_run.repos_analyzed_llm,
                 repos_approved=sync_run.repos_approved,
                 repos_rejected=sync_run.repos_rejected,
-                error_summary=None,
+                error_summary=sync_run.error_summary,
                 details=dict(sync_run.details),
                 created_at=datetime.datetime.now(datetime.timezone.utc),
             )

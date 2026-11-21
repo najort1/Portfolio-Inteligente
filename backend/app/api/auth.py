@@ -1,5 +1,7 @@
+import secrets
 import urllib.parse
-from typing import Optional
+import zlib
+from typing import Optional, Union
 from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Request, Response, status
 from fastapi.responses import RedirectResponse
 import httpx
@@ -22,16 +24,17 @@ class DevLoginRequest(BaseModel):
     "/dev-login",
     response_model=TokenResponse,
     summary="Developer authentication for local environments",
-    description="Issues a real signed JWT and sets portfolio_session cookie. Only enabled outside production.",
+    description="Issues a real signed JWT and sets portfolio_session cookie. Only enabled outside production when ALLOW_DEV_AUTH=True or in test mode.",
 )
 async def dev_login(
     payload: DevLoginRequest,
     response: Response,
 ) -> TokenResponse:
-    if settings.ENVIRONMENT == "production":
+    # AR-001: Only permit dev login if explicitly enabled or in test environment, and NEVER in production
+    if not (settings.ALLOW_DEV_AUTH or settings.ENVIRONMENT == "test") or settings.ENVIRONMENT == "production":
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Dev login is disabled in production environments.",
+            detail="Dev login is disabled in this environment.",
         )
 
     if payload.role == "admin":
@@ -40,10 +43,14 @@ async def dev_login(
         username = payload.username or "lucasvasconcelos"
         author_name = "Lucas Vasconcelos"
     else:
-        user_id = "554433"
-        role = "guest"
+        # AR-015: Deterministically derive a unique guest ID per username so different guests do not collide
         username = payload.username or "guest-dev"
-        author_name = username.replace("-", " ").title()
+        guest_num = 1000000 + (zlib.crc32(username.encode("utf-8")) % 9000000)
+        if guest_num == settings.ADMIN_GITHUB_ID:
+            guest_num += 1
+        user_id = str(guest_num)
+        role = "guest"
+        author_name = username.replace("-", " ").replace("_", " ").title()
 
     user = AuthUser(
         id=user_id,
@@ -84,14 +91,17 @@ async def dev_login(
 
 @router.get(
     "/{provider}/login",
+    response_model=None,
     summary="Initiate OAuth 2.0 Login",
-    description="Generates signed CSRF state and redirects to provider authorization URL.",
+    description="Generates signed CSRF state and redirects to provider authorization URL or returns JSON.",
 )
 async def oauth_login(
     provider: str,
+    request: Request,
     response: Response,
     redirect: Optional[str] = Query(default=None, description="Optional post-login redirect path"),
-) -> OAuthLoginResponse:
+    response_mode: Optional[str] = Query(default=None, description="'redirect' or 'json'"),
+) -> Union[OAuthLoginResponse, RedirectResponse]:
     provider = provider.lower()
     if provider not in ("github", "linkedin"):
         raise HTTPException(
@@ -100,14 +110,6 @@ async def oauth_login(
         )
 
     state = generate_oauth_state(provider)
-    response.set_cookie(
-        key="oauth_state",
-        value=state,
-        httponly=True,
-        samesite="lax",
-        max_age=900,
-        path="/",
-    )
 
     if provider == "github":
         client_id = settings.GITHUB_CLIENT_ID
@@ -144,22 +146,48 @@ async def oauth_login(
             # Dev / Mock authorization URL
             auth_url = f"{settings.BACKEND_URL}/api/auth/linkedin/callback?code=mock_code&state={state}"
 
+    # AR-005: If accessed by browser navigation or response_mode=redirect, 302 redirect with cookie
+    accept_header = request.headers.get("accept", "")
+    if "text/html" in accept_header or response_mode == "redirect":
+        redirect_resp = RedirectResponse(url=auth_url, status_code=302)
+        redirect_resp.set_cookie(
+            key="oauth_state",
+            value=state,
+            httponly=True,
+            samesite="lax",
+            max_age=900,
+            path="/",
+        )
+        return redirect_resp
+
+    # Default for API / tests
+    response.set_cookie(
+        key="oauth_state",
+        value=state,
+        httponly=True,
+        samesite="lax",
+        max_age=900,
+        path="/",
+    )
     return OAuthLoginResponse(authorization_url=auth_url, state=state)
 
 
 @router.get(
     "/{provider}/callback",
+    response_model=None,
     summary="OAuth 2.0 Callback",
     description="Verifies HMAC signed state and sets portfolio_session cookie.",
 )
 async def oauth_callback(
     provider: str,
+    request: Request,
     code: str = Query(...),
     state: str = Query(...),
     oauth_state: Optional[str] = Cookie(default=None),
     response: Response = None,
+    response_mode: Optional[str] = Query(default=None),
     mock_admin: Optional[bool] = Query(default=False),
-) -> TokenResponse:
+) -> Union[TokenResponse, RedirectResponse]:
     provider = provider.lower()
     if provider not in ("github", "linkedin"):
         raise HTTPException(
@@ -175,10 +203,11 @@ async def oauth_callback(
             detail="Forbidden: Invalid or expired OAuth state token.",
         )
 
-    if oauth_state and oauth_state != state:
+    # AR-007: Enforce that oauth_state cookie must be present and match state
+    if not oauth_state or not secrets.compare_digest(oauth_state, state):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Forbidden: OAuth state cookie mismatch.",
+            detail="Forbidden: Missing or mismatched OAuth state cookie.",
         )
 
     # 2. Resolve Profile Data
@@ -228,11 +257,11 @@ async def oauth_callback(
                 avatar_url = u_data.get("avatar_url")
                 profile_url = u_data.get("html_url")
         else:
-            # Mock fallback is ONLY allowed in non-production environments
-            if settings.ENVIRONMENT == "production":
+            # Mock fallback is ONLY allowed when ALLOW_DEV_AUTH or ENVIRONMENT == 'test', and NEVER in production
+            if not (settings.ALLOW_DEV_AUTH or settings.ENVIRONMENT == "test") or settings.ENVIRONMENT == "production":
                 raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="OAuth credentials required in production.",
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Mock OAuth is disabled in this environment.",
                 )
 
             # Deterministic Mock
@@ -258,16 +287,53 @@ async def oauth_callback(
             role = "guest"
 
     else:  # linkedin
-        if settings.ENVIRONMENT == "production" and not (settings.LINKEDIN_CLIENT_ID and settings.LINKEDIN_CLIENT_SECRET):
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="OAuth credentials required in production.",
-            )
-        oauth_user_id = "li_user_9988"
-        username = "linkedin_peer"
-        author_name = "Colleague Peer"
-        profile_url = "https://linkedin.com/in/peer"
-        role = "guest"
+        client_id = settings.LINKEDIN_CLIENT_ID
+        client_secret = settings.LINKEDIN_CLIENT_SECRET
+
+        if client_id and client_secret and code != "mock_code":
+            # AR-006: Real LinkedIn OIDC exchange
+            redirect_uri = f"{settings.BACKEND_URL}/api/auth/linkedin/callback"
+            async with httpx.AsyncClient(timeout=10.0) as client:
+                token_resp = await client.post(
+                    "https://www.linkedin.com/oauth/v2/accessToken",
+                    headers={"Content-Type": "application/x-www-form-urlencoded"},
+                    data={
+                        "grant_type": "authorization_code",
+                        "code": code,
+                        "redirect_uri": redirect_uri,
+                        "client_id": client_id,
+                        "client_secret": client_secret,
+                    },
+                )
+                token_data = token_resp.json()
+                access_tok = token_data.get("access_token")
+                if not access_tok:
+                    raise HTTPException(
+                        status_code=status.HTTP_400_BAD_REQUEST,
+                        detail="Failed to retrieve access token from LinkedIn.",
+                    )
+                user_resp = await client.get(
+                    "https://api.linkedin.com/v2/userinfo",
+                    headers={"Authorization": f"Bearer {access_tok}"},
+                )
+                u_data = user_resp.json()
+                oauth_user_id = str(u_data.get("sub", ""))
+                author_name = u_data.get("name") or "LinkedIn User"
+                username = u_data.get("email") or author_name.lower().replace(" ", "_")
+                avatar_url = u_data.get("picture")
+                profile_url = None
+                role = "guest"
+        else:
+            if not (settings.ALLOW_DEV_AUTH or settings.ENVIRONMENT == "test") or settings.ENVIRONMENT == "production":
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Mock OAuth is disabled in this environment.",
+                )
+            oauth_user_id = f"li_user_{code}"
+            username = f"linkedin_{code}"
+            author_name = "Colleague Peer"
+            profile_url = "https://linkedin.com/in/peer"
+            role = "guest"
 
     # 3. Create Session JWT
     user = AuthUser(
@@ -295,15 +361,36 @@ async def oauth_callback(
         }
     )
 
-    response.set_cookie(
-        key="portfolio_session",
-        value=jwt_token,
-        httponly=True,
-        samesite="lax",
-        max_age=settings.JWT_EXPIRATION_HOURS * 3600,
-        path="/",
-    )
-    response.delete_cookie(key="oauth_state", path="/")
+    # AR-005: If browser request or response_mode=redirect, redirect to frontend with token
+    accept_header = request.headers.get("accept", "")
+    if "text/html" in accept_header or response_mode == "redirect":
+        dest_url = (
+            f"{settings.FRONTEND_URL}/admin?oauth_token={jwt_token}"
+            if role == "admin"
+            else f"{settings.FRONTEND_URL}/?oauth_token={jwt_token}"
+        )
+        redirect_resp = RedirectResponse(url=dest_url, status_code=302)
+        redirect_resp.set_cookie(
+            key="portfolio_session",
+            value=jwt_token,
+            httponly=True,
+            samesite="lax",
+            max_age=settings.JWT_EXPIRATION_HOURS * 3600,
+            path="/",
+        )
+        redirect_resp.delete_cookie(key="oauth_state", path="/")
+        return redirect_resp
+
+    if response:
+        response.set_cookie(
+            key="portfolio_session",
+            value=jwt_token,
+            httponly=True,
+            samesite="lax",
+            max_age=settings.JWT_EXPIRATION_HOURS * 3600,
+            path="/",
+        )
+        response.delete_cookie(key="oauth_state", path="/")
 
     return TokenResponse(access_token=jwt_token, token_type="bearer", user=user)
 

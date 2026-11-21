@@ -45,7 +45,12 @@ def build_judge_prompt(system_prompt: str, repo_context: Dict[str, Any]) -> str:
     Builds the complete prompt for the AI Judge, placing the JSON-serialized
     untrusted repository data inside the secure <untrusted_repo_context> envelope.
     """
-    safe_repo_json = json.dumps(repo_context, ensure_ascii=False, indent=2)
+    # AR-013: Escape < and > as \u003c and \u003e so malicious content can never break out of <untrusted_repo_context>
+    safe_repo_json = (
+        json.dumps(repo_context, ensure_ascii=False, indent=2)
+        .replace("<", "\\u003c")
+        .replace(">", "\\u003e")
+    )
 
     prompt = f"""{system_prompt}
 

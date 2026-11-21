@@ -49,3 +49,19 @@ class JudgeEvaluationSchema(BaseModel):
             if not self.rejection_roast:
                 self.rejection_roast = "Projeto rejeitado por não atingir a barra mínima de maturidade arquitetural."
         return self
+
+    def apply_threshold(self, min_score: float) -> "JudgeEvaluationSchema":
+        """
+        Enforces a custom min_score_approval threshold on this evaluation.
+        """
+        if self.score >= min_score:
+            self.approved = True
+            self.status = "APPROVED"
+        else:
+            self.approved = False
+            self.status = "REJECTED"
+            if not self.rejection_roast:
+                self.rejection_roast = (
+                    f"Projeto rejeitado por não atingir a nota mínima de aprovação configurada ({min_score:.1f})."
+                )
+        return self

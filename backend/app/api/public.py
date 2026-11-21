@@ -2,6 +2,7 @@ import uuid
 from typing import List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
@@ -367,7 +368,14 @@ async def create_reference(
         is_featured=False,
     )
     db.add(new_ref)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="A reference from this social account has already been submitted.",
+        )
     await db.refresh(new_ref)
 
     return ReferencePublicResponse.model_validate(new_ref)

@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRATION_HOURS: int = 168  # 7 days
     WORKER_SECRET: str = "dev-worker-secret-key"
+    ALLOW_DEV_AUTH: bool = False
 
     # AI & GitHub
     GEMINI_API_KEY: Optional[str] = None
@@ -27,7 +28,9 @@ class Settings(BaseSettings):
 
     # URLs & Networking
     FRONTEND_URL: str = "http://localhost:3000"
+    FRONTEND_INTERNAL_URL: Optional[str] = None
     BACKEND_URL: str = "http://localhost:8000"
+    BACKEND_INTERNAL_URL: Optional[str] = None
     CORS_ORIGINS: List[str] = [
         "http://localhost:3000",
         "http://127.0.0.1:3000",

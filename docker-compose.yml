@@ -24,10 +24,19 @@ services:
     container_name: portfolio-backend
     restart: unless-stopped
     environment:
-      ENVIRONMENT: development
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      ALLOW_DEV_AUTH: ${ALLOW_DEV_AUTH:-false}
       DATABASE_URL: postgresql+asyncpg://portfolio:portfolio_password@postgres:5432/portfolio_db
       DATABASE_URL_SYNC: postgresql://portfolio:portfolio_password@postgres:5432/portfolio_db
       ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-secret-token}
+      ADMIN_GITHUB_ID: ${ADMIN_GITHUB_ID:-100001}
+      GITHUB_USERNAME: ${GITHUB_USERNAME:-octocat}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-jwt-secret-key-change-in-prod}
+      WORKER_SECRET: ${WORKER_SECRET:-dev-worker-secret-key}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      FRONTEND_INTERNAL_URL: ${FRONTEND_INTERNAL_URL:-http://frontend:3000}
+      BACKEND_URL: ${BACKEND_URL:-http://localhost:8000}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
@@ -48,7 +57,9 @@ services:
     container_name: portfolio-frontend
     restart: unless-stopped
     environment:
-      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://backend:8000}
+      WORKER_SECRET: ${WORKER_SECRET:-dev-worker-secret-key}
     ports:
       - "3000:3000"
     volumes:

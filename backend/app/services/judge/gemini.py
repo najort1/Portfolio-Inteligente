@@ -67,7 +67,9 @@ class GeminiJudgeProvider(BaseJudgeProvider):
             candidates = data.get("candidates", [])
             content_text = candidates[0]["content"]["parts"][0]["text"]
             eval_data = json.loads(content_text)
-            return JudgeEvaluationSchema.model_validate(eval_data)
+            parsed = JudgeEvaluationSchema.model_validate(eval_data)
+            min_score = float(judge_config.get("min_score_approval", 7.0))
+            return parsed.apply_threshold(min_score)
         except Exception as exc:
             logger.error("Failed to parse Gemini response: %s (Raw: %s)", exc, data)
             raise ValueError(f"Invalid structured evaluation returned by Gemini: {exc}") from exc

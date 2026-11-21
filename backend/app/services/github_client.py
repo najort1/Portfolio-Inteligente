@@ -28,10 +28,12 @@ class GitHubClient:
     async def list_user_repositories(self, username: str) -> List[Dict[str, Any]]:
         """
         Lists public repositories for a given GitHub username.
-        Falls back to deterministic mock data if offline or network fails.
+        Uses deterministic mock repos ONLY in test environment or when explicitly configured for dev auth with demo user.
+        Fails closed with RuntimeError on real GitHub API errors.
         """
-        # In test environments or when no token is present for test usernames, use deterministic mock repos directly
-        if settings.ENVIRONMENT == "test" or (not self.token and username in ("octocat", "test_user", "test")):
+        if settings.ENVIRONMENT == "test" or (
+            settings.ALLOW_DEV_AUTH and not self.token and username in ("octocat", "test_user", "test")
+        ):
             return self._get_deterministic_mock_repos(username)
 
         url = f"{GITHUB_API_BASE_URL}/users/{username}/repos?per_page=100&type=owner&sort=pushed"
@@ -41,22 +43,70 @@ class GitHubClient:
                 resp = await client.get(url)
                 if resp.status_code == 200:
                     return resp.json()
+                error_msg = f"GitHub API error fetching repos for '{username}': HTTP {resp.status_code} - {resp.text}"
+                logger.error(error_msg)
+                raise RuntimeError(error_msg)
+        except httpx.RequestError as exc:
+            error_msg = f"Network failure communicating with GitHub API for user '{username}': {exc}"
+            logger.error(error_msg)
+            raise RuntimeError(error_msg) from exc
+
+    async def resolve_latest_commit_sha(
+        self, owner: str, repo_name: str, default_branch: str = "main"
+    ) -> Optional[str]:
+        """
+        Fetches the latest commit SHA for a repository on the default branch.
+        Uses deterministic mock SHA in test/mock mode.
+        """
+        if settings.ENVIRONMENT == "test" or (
+            settings.ALLOW_DEV_AUTH and not self.token and owner in ("octocat", "test_user", "test")
+        ):
+            for r in self._get_deterministic_mock_repos(owner):
+                if r["name"].lower() == repo_name.lower():
+                    return r.get("last_commit_sha")
+            return None
+
+        url = f"{GITHUB_API_BASE_URL}/repos/{owner}/{repo_name}/commits?sha={default_branch}&per_page=1"
+        try:
+            async with httpx.AsyncClient(timeout=10.0, headers=self.headers) as client:
+                resp = await client.get(url)
+                if resp.status_code == 200:
+                    commits = resp.json()
+                    if isinstance(commits, list) and len(commits) > 0:
+                        return commits[0].get("sha")
                 logger.warning(
-                    "GitHub API returned status %d for user '%s'. Falling back to mock repos.",
+                    "Could not resolve commit SHA for %s/%s: HTTP %d",
+                    owner,
+                    repo_name,
                     resp.status_code,
-                    username,
                 )
         except Exception as exc:
-            logger.warning(
-                "Failed to reach GitHub API (%s). Using deterministic mock repos for '%s'.",
-                exc,
-                username,
-            )
-
-        return self._get_deterministic_mock_repos(username)
+            logger.warning("Error resolving commit SHA for %s/%s: %s", owner, repo_name, exc)
+        return None
 
     async def get_repository_details(self, owner: str, repo: str) -> Dict[str, Any]:
         """Fetches repository metadata and latest commit SHA."""
+        if settings.ENVIRONMENT == "test" or (
+            settings.ALLOW_DEV_AUTH and not self.token and owner in ("octocat", "test_user", "test")
+        ):
+            for r in self._get_deterministic_mock_repos(owner):
+                if r["name"].lower() == repo.lower():
+                    return r
+            return {
+                "id": 99999,
+                "name": repo,
+                "full_name": f"{owner}/{repo}",
+                "html_url": f"https://github.com/{owner}/{repo}",
+                "description": f"Repository {repo}",
+                "fork": False,
+                "archived": False,
+                "stargazers_count": 10,
+                "forks_count": 2,
+                "language": "Python",
+                "last_commit_sha": "fallback_sha_1234567890",
+                "default_branch": "main",
+            }
+
         url = f"{GITHUB_API_BASE_URL}/repos/{owner}/{repo}"
         try:
             async with httpx.AsyncClient(timeout=10.0, headers=self.headers) as client:
@@ -69,32 +119,26 @@ class GitHubClient:
                     if c_resp.status_code == 200 and len(c_resp.json()) > 0:
                         repo_data["last_commit_sha"] = c_resp.json()[0]["sha"]
                     return repo_data
-        except Exception as exc:
-            logger.warning("Failed to fetch repo details for %s/%s: %s", owner, repo, exc)
-
-        # Fallback to mock repo matching name
-        for r in self._get_deterministic_mock_repos(owner):
-            if r["name"].lower() == repo.lower():
-                return r
-        return {
-            "id": 99999,
-            "name": repo,
-            "full_name": f"{owner}/{repo}",
-            "html_url": f"https://github.com/{owner}/{repo}",
-            "description": f"Repository {repo}",
-            "fork": False,
-            "archived": False,
-            "stargazers_count": 10,
-            "forks_count": 2,
-            "language": "Python",
-            "last_commit_sha": "fallback_sha_1234567890",
-            "default_branch": "main",
-        }
+                error_msg = f"GitHub API error fetching repo {owner}/{repo}: HTTP {resp.status_code}"
+                logger.error(error_msg)
+                raise RuntimeError(error_msg)
+        except httpx.RequestError as exc:
+            error_msg = f"Network failure fetching repo {owner}/{repo}: {exc}"
+            logger.error(error_msg)
+            raise RuntimeError(error_msg) from exc
 
     async def get_repository_file_content(
         self, owner: str, repo: str, file_path: str, ref: str = "main"
     ) -> Optional[str]:
-        """Fetches raw content of a specific file."""
+        """
+        Fetches raw content of a specific file.
+        In test or mock mode, avoids live HTTP calls to raw.githubusercontent.com and returns None.
+        """
+        if settings.ENVIRONMENT == "test" or (
+            settings.ALLOW_DEV_AUTH and not self.token and owner in ("octocat", "test_user", "test")
+        ):
+            return None
+
         url = f"https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{file_path}"
         try:
             async with httpx.AsyncClient(timeout=10.0, headers=self.headers) as client:

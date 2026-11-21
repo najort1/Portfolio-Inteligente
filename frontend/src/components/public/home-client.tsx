@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePersona } from "@/context/persona-context";
 import {
@@ -51,6 +51,23 @@ export function HomeClient({
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [referenceModalOpen, setReferenceModalOpen] = useState(false);
   const [references, setReferences] = useState<ReferencePublic[]>(initialReferences);
+
+  // Handle OAuth callback token handoff on mount
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const urlParams = new URLSearchParams(window.location.search);
+      const oauthToken = urlParams.get("oauth_token");
+      if (oauthToken) {
+        localStorage.setItem("visitor_auth_token", oauthToken);
+        urlParams.delete("oauth_token");
+        const newSearch = urlParams.toString();
+        const newUrl = window.location.pathname + (newSearch ? `?${newSearch}` : "");
+        window.history.replaceState({}, "", newUrl);
+        // Automatically open the reference submission modal for returning OAuth users
+        setReferenceModalOpen(true);
+      }
+    }
+  }, []);
 
   // Dynamic Headline, Bio, and Summary based on active Persona
   const headline = isBusiness

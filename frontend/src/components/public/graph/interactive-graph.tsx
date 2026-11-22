@@ -465,13 +465,25 @@ export function InteractiveGraph({
     isDraggingCanvasRef.current = false;
   };
 
-  const handleWheel = (e: React.WheelEvent<HTMLCanvasElement>) => {
-    e.preventDefault();
-    const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
-    const currentScale = transformRef.current.scale;
-    const newScale = Math.min(2.5, Math.max(0.4, currentScale * zoomFactor));
-    transformRef.current.scale = newScale;
-  };
+  // Native non-passive wheel listener on canvas to prevent page scroll leak
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas || viewMode !== "canvas") return;
+
+    const handleWheelNative = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const zoomFactor = e.deltaY < 0 ? 1.1 : 0.9;
+      const currentScale = transformRef.current.scale;
+      const newScale = Math.min(2.5, Math.max(0.4, currentScale * zoomFactor));
+      transformRef.current.scale = newScale;
+    };
+
+    canvas.addEventListener("wheel", handleWheelNative, { passive: false });
+    return () => {
+      canvas.removeEventListener("wheel", handleWheelNative);
+    };
+  }, [viewMode]);
 
   const resetView = () => {
     transformRef.current = { x: 0, y: 0, scale: 1 };
@@ -576,7 +588,6 @@ export function InteractiveGraph({
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
-            onWheel={handleWheel}
             className="w-full h-full block"
           />
 

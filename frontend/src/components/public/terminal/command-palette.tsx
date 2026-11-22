@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { usePersona } from "@/context/persona-context";
+import { useLocale } from "@/context/locale-context";
 import { ProjectPublic } from "@/lib/types";
 import {
   Terminal,
@@ -38,6 +39,7 @@ export function CommandPalette({
   const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalOpen;
 
   const { persona, togglePersona, isBusiness } = usePersona();
+  const { isEn } = useLocale();
   const router = useRouter();
 
   const [inputVal, setInputVal] = useState("");
@@ -45,9 +47,23 @@ export function CommandPalette({
     {
       id: "init-1",
       type: "system",
-      text: "Portfólio de Engenharia Autônoma v1.0.0 — Digite 'help' para comandos disponíveis.",
+      text: "Portfólio de Engenharia Autônoma v2.0.0 — Digite 'help' para comandos disponíveis.",
     },
   ]);
+
+  // Update initial system log if locale changes
+  useEffect(() => {
+    setLogs((prev) => [
+      ...prev,
+      {
+        id: `locale-init-${Date.now()}`,
+        type: "system",
+        text: isEn
+          ? "Autonomous Engineering Portfolio v2.0.0 — Type 'help' for available commands."
+          : "Portfólio de Engenharia Autônoma v2.0.0 — Digite 'help' para comandos disponíveis.",
+      },
+    ]);
+  }, [isEn]);
 
   const inputRef = useRef<HTMLInputElement | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);

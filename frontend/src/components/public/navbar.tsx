@@ -3,7 +3,17 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePersona } from "@/context/persona-context";
-import { Briefcase, Cpu, Terminal, Menu, X, ShieldAlert, Sparkles } from "lucide-react";
+import { useLocale } from "@/context/locale-context";
+import {
+  Briefcase,
+  Cpu,
+  Terminal,
+  Menu,
+  X,
+  ShieldAlert,
+  Sparkles,
+  Globe,
+} from "lucide-react";
 
 interface NavbarProps {
   ownerName?: string;
@@ -12,118 +22,143 @@ interface NavbarProps {
 
 export function Navbar({ ownerName, onOpenCommandPalette }: NavbarProps) {
   const { persona, togglePersona, isBusiness } = usePersona();
+  const { t, locale, setLocale, isPt, isEn } = useLocale();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const triggerPalette = () => {
     if (onOpenCommandPalette) {
       onOpenCommandPalette();
-    } else {
-      // Dispatch custom event for command palette
+    } else if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent("open-command-palette"));
     }
   };
 
   return (
-    <header className="sticky top-0 z-40 w-full backdrop-blur-md bg-[#090d16]/85 border-b border-[#1f293d] transition-colors duration-200">
+    <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[#07090e]/85 border-b border-[#1f293d] transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Brand / Logo */}
         <div className="flex items-center gap-3">
           <Link
             href="/"
-            className="flex items-center gap-2 group font-semibold text-white tracking-tight"
+            className="flex items-center gap-2.5 group font-semibold text-white tracking-tight"
           >
             <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-xs font-mono font-bold text-white shadow-lg shadow-sky-500/20 group-hover:scale-105 transition-transform">
               AE
             </span>
             <span className="hidden sm:inline font-mono text-sm text-slate-200 group-hover:text-white transition-colors">
-              {ownerName || "Autonomous Portfolio"}
+              {ownerName || t("nav.brand")}
             </span>
           </Link>
         </div>
 
-        {/* Global Dual-Persona Switch (Center/Right) */}
-        <div className="flex items-center gap-2 sm:gap-4">
-          <div className="flex items-center p-1 rounded-xl bg-[#0f172a] border border-[#1f293d] shadow-inner">
-            <button
-              type="button"
-              onClick={togglePersona}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
-                isBusiness
-                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-              title="Alternar para Visão de Negócio (Impacto, ROI e Estratégia)"
-            >
-              <Briefcase className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Visão de </span>Negócio
-            </button>
-
-            <button
-              type="button"
-              onClick={togglePersona}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
-                !isBusiness
-                  ? "bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-              title="Alternar para Visão Técnica (Arquitetura, Padrões e Concorrência)"
-            >
-              <Cpu className="w-3.5 h-3.5" />
-              <span className="hidden md:inline">Visão </span>Técnica
-            </button>
-          </div>
-
-          {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-5 text-xs font-medium text-slate-300">
-            <Link
-              href="/"
-              className="hover:text-sky-400 transition-colors"
-            >
-              Início
-            </Link>
+        {/* Center / Right controls */}
+        <div className="flex items-center gap-2 sm:gap-3">
+          {/* Primary Anchor Navigation (Enxuto) */}
+          <nav className="hidden lg:flex items-center gap-5 text-xs font-mono font-medium text-slate-300 pr-2">
             <Link
               href="/#projects"
-              className="hover:text-sky-400 transition-colors"
+              className="hover:text-sky-400 transition-colors py-1"
             >
-              Projetos
+              {t("nav.projects")}
             </Link>
             <Link
-              href="/#graph"
-              className="hover:text-sky-400 transition-colors"
+              href="/#about"
+              className="hover:text-sky-400 transition-colors py-1"
             >
-              Grafo
+              {t("nav.about")}
+            </Link>
+            <Link
+              href="/#stack"
+              className="hover:text-sky-400 transition-colors py-1"
+            >
+              {t("nav.stack")}
+            </Link>
+            <Link
+              href="/#contact"
+              className="hover:text-sky-400 transition-colors py-1"
+            >
+              {t("nav.contact")}
             </Link>
             <Link
               href="/cemetery"
-              className="flex items-center gap-1 text-rose-400 hover:text-rose-300 transition-colors font-mono"
+              className="flex items-center gap-1 text-rose-400/90 hover:text-rose-300 transition-colors py-1"
+              title={t("nav.cemetery")}
             >
-              <ShieldAlert className="w-3.5 h-3.5" />
-              Cemitério CRUD
-            </Link>
-            <Link
-              href="/#references"
-              className="hover:text-sky-400 transition-colors"
-            >
-              Recomendações
-            </Link>
-            <Link
-              href="/admin"
-              className="px-2.5 py-1 rounded bg-[#1e293b]/70 hover:bg-[#1e293b] border border-slate-700/60 text-slate-200 transition-colors"
-            >
-              Admin
+              <ShieldAlert className="w-3.5 h-3.5 text-rose-400" />
+              <span>{t("nav.cemetery")}</span>
             </Link>
           </nav>
+
+          {/* Global Dual-Persona Switch */}
+          <div className="flex items-center p-0.5 rounded-xl bg-[#0d121f] border border-[#1f293d] shadow-inner">
+            <button
+              type="button"
+              onClick={togglePersona}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
+                isBusiness
+                  ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm font-semibold"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+              title={isBusiness ? "Visão de Negócio Ativa" : "Mudar para Visão de Negócio"}
+            >
+              <Briefcase className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{t("persona.business")}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={togglePersona}
+              className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
+                !isBusiness
+                  ? "bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm font-semibold"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+              title={!isBusiness ? "Visão Técnica Ativa" : "Mudar para Visão Técnica"}
+            >
+              <Cpu className="w-3.5 h-3.5" />
+              <span className="hidden md:inline">{t("persona.technical")}</span>
+            </button>
+          </div>
+
+          {/* Compact i18n PT / EN Toggle */}
+          <div className="flex items-center p-0.5 rounded-xl bg-[#0d121f] border border-[#1f293d] shadow-inner">
+            <button
+              type="button"
+              onClick={() => setLocale("pt")}
+              className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition-all ${
+                isPt
+                  ? "bg-sky-600 text-white shadow-sm"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+              title="Português (Brasil)"
+              aria-label="Selecionar idioma Português"
+            >
+              PT
+            </button>
+            <button
+              type="button"
+              onClick={() => setLocale("en")}
+              className={`px-2 py-1 rounded-lg text-[11px] font-mono font-bold transition-all ${
+                isEn
+                  ? "bg-sky-600 text-white shadow-sm"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+              title="English"
+              aria-label="Select English language"
+            >
+              EN
+            </button>
+          </div>
 
           {/* Command Palette / Hybrid Terminal Trigger */}
           <button
             type="button"
             onClick={triggerPalette}
-            className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#0f172a] hover:bg-[#1e293b] border border-[#1f293d] text-slate-400 hover:text-sky-400 transition-all text-xs font-mono"
+            className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#0d121f] hover:bg-slate-800 border border-[#1f293d] hover:border-sky-500/40 text-slate-400 hover:text-sky-400 transition-all text-xs font-mono shadow-sm"
             title="Abrir Terminal / Paleta de Comandos (Ctrl+K)"
           >
-            <Terminal className="w-4 h-4 text-sky-400" />
-            <span className="hidden sm:inline text-[11px] text-slate-500">Terminal</span>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-800 text-[10px] text-slate-400 border border-slate-700">
+            <Terminal className="w-3.5 h-3.5 text-sky-400" />
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-slate-900 text-[10px] text-slate-400 border border-slate-800">
               Ctrl+K
             </kbd>
           </button>
@@ -142,48 +177,48 @@ export function Navbar({ ownerName, onOpenCommandPalette }: NavbarProps) {
 
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-[#1f293d] bg-[#090d16] px-4 pt-3 pb-6 space-y-3">
-          <Link
-            href="/"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 rounded-md text-sm font-medium text-slate-200 hover:bg-[#0f172a]"
-          >
-            Início
-          </Link>
+        <div className="lg:hidden border-t border-[#1f293d] bg-[#07090e] px-4 pt-3 pb-6 space-y-2.5 shadow-2xl animate-in slide-in-from-top-2 duration-150">
           <Link
             href="/#projects"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 rounded-md text-sm font-medium text-slate-200 hover:bg-[#0f172a]"
+            className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-[#0d121f]"
           >
-            Projetos em Destaque
+            {t("nav.projects")}
           </Link>
           <Link
-            href="/#graph"
+            href="/#about"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 rounded-md text-sm font-medium text-slate-200 hover:bg-[#0f172a]"
+            className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-[#0d121f]"
           >
-            Grafo Obsidian de Tecnologias
+            {t("nav.about")}
+          </Link>
+          <Link
+            href="/#stack"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-[#0d121f]"
+          >
+            {t("nav.stack")}
+          </Link>
+          <Link
+            href="/#contact"
+            onClick={() => setMobileMenuOpen(false)}
+            className="block px-3 py-2 rounded-lg text-sm font-medium text-slate-200 hover:bg-[#0d121f]"
+          >
+            {t("nav.contact")}
           </Link>
           <Link
             href="/cemetery"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 rounded-md text-sm font-medium text-rose-400 hover:bg-rose-950/20 font-mono"
+            className="block px-3 py-2 rounded-lg text-sm font-medium text-rose-400 hover:bg-rose-950/20 font-mono"
           >
-            Cemitério de CRUD
-          </Link>
-          <Link
-            href="/#references"
-            onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 rounded-md text-sm font-medium text-slate-200 hover:bg-[#0f172a]"
-          >
-            Recomendações & Depoimentos
+            {t("nav.cemetery")}
           </Link>
           <Link
             href="/admin"
             onClick={() => setMobileMenuOpen(false)}
-            className="block px-3 py-2 rounded-md text-sm font-medium text-sky-400 hover:bg-sky-950/20 font-mono"
+            className="block px-3 py-2 rounded-lg text-sm font-medium text-sky-400 hover:bg-sky-950/20 font-mono"
           >
-            Painel Administrativo (/admin)
+            {t("nav.admin")}
           </Link>
         </div>
       )}

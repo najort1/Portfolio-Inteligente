@@ -4,6 +4,7 @@
  */
 
 export type PersonaMode = "business" | "technical";
+export type LocaleMode = "pt" | "en";
 
 export type ProjectSource = "GITHUB_AI" | "MANUAL";
 
@@ -32,6 +33,16 @@ export interface JudgeConfig {
   ai_provider: string;
 }
 
+export interface StackGroup {
+  domain: string;
+  items: string[];
+}
+
+export interface OutcomeMetric {
+  label: string;
+  value: string;
+}
+
 export interface SiteSettings {
   owner_name: string;
   owner_title: string;
@@ -39,12 +50,33 @@ export interface SiteSettings {
   github_url?: string | null;
   linkedin_url?: string | null;
   email?: string | null;
+  cv_url?: string | null;
+  location?: string | null;
+  availability_note?: string | null;
+
+  // Dual-Persona Texts
   business_headline: string;
   business_bio: string;
   business_summary: string;
   technical_headline: string;
   technical_bio: string;
   technical_summary: string;
+
+  // About Section Texts
+  about_title?: string | null;
+  about_body?: string | null;
+
+  // Stack Groups
+  stack_groups?: StackGroup[] | null;
+
+  // SEO
+  seo_description?: string | null;
+  seo_og_image?: string | null;
+  seo_keywords?: string[] | null;
+
+  // i18n Translations (e.g. { en: { ... } })
+  translations?: Record<string, any> | null;
+
   updated_at: string;
 }
 
@@ -86,6 +118,7 @@ export interface ProjectPublic {
   github_repo_id?: number | null;
   github_repo_name?: string | null;
   github_repo_url?: string | null;
+  demo_url?: string | null;
   last_commit_sha?: string | null;
   stars: number;
   forks: number;
@@ -99,7 +132,14 @@ export interface ProjectPublic {
   detected_stack: string[];
   business_copy?: BusinessCopy | null;
   technical_copy?: TechnicalCopy | null;
+  outcome_metrics?: OutcomeMetric[] | null;
   mermaid_diagram?: string | null;
+  translations?: Record<string, {
+    title?: string;
+    business_copy?: BusinessCopy;
+    technical_copy?: TechnicalCopy;
+    [key: string]: any;
+  }> | null;
   created_at: string;
   updated_at: string;
 }
@@ -141,6 +181,8 @@ export interface ProjectCreateInput {
   is_featured?: boolean;
   display_order?: number;
   detected_stack?: string[];
+  demo_url?: string | null;
+  outcome_metrics?: OutcomeMetric[] | null;
   business_copy?: BusinessCopy | null;
   technical_copy?: TechnicalCopy | null;
   mermaid_diagram?: string | null;
@@ -154,6 +196,8 @@ export interface ProjectUpdateInput {
   is_featured?: boolean;
   display_order?: number;
   detected_stack?: string[];
+  demo_url?: string | null;
+  outcome_metrics?: OutcomeMetric[] | null;
   business_copy?: BusinessCopy | null;
   technical_copy?: TechnicalCopy | null;
   mermaid_diagram?: string | null;
@@ -238,4 +282,17 @@ export interface HealthCheckResponse {
   database: string;
   timestamp: string;
   details?: Record<string, unknown> | null;
+}
+
+export interface ContactMessage {
+  name: string;
+  email: string;
+  message: string;
+  website?: string; // Honeypot field
+}
+
+export interface ContactResponse {
+  success: boolean;
+  message?: string;
+  error?: string;
 }

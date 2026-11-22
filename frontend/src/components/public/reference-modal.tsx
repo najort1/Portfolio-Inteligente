@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { AuthUser, ReferenceCreate, ReferencePublic } from "@/lib/types";
 import { devLogin, getCurrentUser, submitPublicReference } from "@/lib/api-client";
+import { useLocale } from "@/context/locale-context";
 import {
   MessageSquarePlus,
   X,
@@ -24,13 +25,22 @@ interface ReferenceModalProps {
   projectTitle?: string;
 }
 
-const RELATIONSHIP_OPTIONS = [
+const RELATIONSHIP_OPTIONS_PT = [
   "Colega de Equipe / Engenheiro Par",
   "Líder Técnico / Engineering Manager",
   "Tech Lead / Arquiteto",
   "Cliente / Contratante",
   "Recrutador / Tech Recruiter",
   "Colaborador Open Source",
+];
+
+const RELATIONSHIP_OPTIONS_EN = [
+  "Team Member / Peer Engineer",
+  "Engineering Manager / Technical Leader",
+  "Tech Lead / Architect",
+  "Client / Stakeholder",
+  "Tech Recruiter / Talent Leader",
+  "Open Source Collaborator",
 ];
 
 export function ReferenceModal({
@@ -40,11 +50,14 @@ export function ReferenceModal({
   projectId,
   projectTitle,
 }: ReferenceModalProps) {
+  const { isEn } = useLocale();
+  const relationshipOptions = isEn ? RELATIONSHIP_OPTIONS_EN : RELATIONSHIP_OPTIONS_PT;
+
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [loadingAuth, setLoadingAuth] = useState(false);
 
-  const [relationshipType, setRelationshipType] = useState(RELATIONSHIP_OPTIONS[0]);
+  const [relationshipType, setRelationshipType] = useState(relationshipOptions[0]);
   const [content, setContent] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -315,7 +328,7 @@ export function ReferenceModal({
                   onChange={(e) => setRelationshipType(e.target.value)}
                   className="w-full px-3 py-2 rounded-lg bg-[#0f172a] border border-[#1f293d] text-xs text-white focus:outline-none focus:border-sky-500"
                 >
-                  {RELATIONSHIP_OPTIONS.map((opt) => (
+                  {relationshipOptions.map((opt) => (
                     <option key={opt} value={opt}>
                       {opt}
                     </option>

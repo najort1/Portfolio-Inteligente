@@ -1,5 +1,7 @@
 import {
   AuthUser,
+  ContactMessage,
+  ContactResponse,
   GraphData,
   ProjectAdmin,
   ProjectCemetery,
@@ -163,6 +165,22 @@ export async function submitPublicReference(
 
   return {
     success: res.status === 201 || res.status === 200,
+    data: res.data || undefined,
+    error: res.error || undefined,
+    status: res.status,
+  };
+}
+
+export async function submitContact(
+  payload: ContactMessage
+): Promise<{ success: boolean; data?: ContactResponse; error?: string; status: number }> {
+  const res = await safeFetch<ContactResponse>("/api/public/contact", {
+    method: "POST",
+    body: JSON.stringify(payload),
+    cache: "no-store",
+  });
+  return {
+    success: res.status >= 200 && res.status < 300,
     data: res.data || undefined,
     error: res.error || undefined,
     status: res.status,

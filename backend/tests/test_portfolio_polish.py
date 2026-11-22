@@ -99,6 +99,55 @@ async def test_contact_form_honeypot_silently_returns_200_without_persisting(cli
 
 
 @pytest.mark.asyncio
+async def test_contact_form_rate_limiter_blocks_after_5_submissions(client: AsyncClient):
+    """
+    Proves AR-020: POST /api/public/contact enforces a sliding window rate limit of 5 genuine
+    messages per rolling hour per client IP. The 6th rapid submission returns HTTP 429.
+    """
+    from app.api.public import reset_contact_rate_limiter
+    reset_contact_rate_limiter()
+
+    custom_headers = {"X-Forwarded-For": "203.0.113.42"}
+
+    # Submissions 1 through 5 must succeed with 201
+    for i in range(1, 6):
+        payload = {
+            "name": f"Recrutador {i}",
+            "email": f"recrutador{i}@enterprise.com",
+            "message": f"Mensagem legítima de contato número {i} sobre oportunidade Staff.",
+        }
+        resp = await client.post("/api/public/contact", json=payload, headers=custom_headers)
+        assert resp.status_code == 201, f"Expected 201 on attempt {i}, got {resp.status_code}"
+
+    # Submission 6 from the same IP must be rejected with 429 Too Many Requests
+    payload_6 = {
+        "name": "Recrutador 6",
+        "email": "recrutador6@enterprise.com",
+        "message": "Mensagem que deve ultrapassar o limite por IP permitido.",
+    }
+    resp_6 = await client.post("/api/public/contact", json=payload_6, headers=custom_headers)
+    assert resp_6.status_code == 429
+    assert "excedido" in resp_6.json()["detail"].lower()
+
+    # Honeypot submission from the same IP still returns 200 silently
+    honeypot_payload = {
+        "name": "Spammer Bot",
+        "email": "spammer@bot.com",
+        "message": "Mensagem de spam com honeypot preenchido.",
+        "website": "http://spam.xyz",
+    }
+    resp_hp = await client.post("/api/public/contact", json=honeypot_payload, headers=custom_headers)
+    assert resp_hp.status_code == 200
+
+    # Submission from a different IP is allowed (isolated rate limit per IP)
+    different_ip_headers = {"X-Forwarded-For": "198.51.100.99"}
+    resp_other = await client.post("/api/public/contact", json=payload_6, headers=different_ip_headers)
+    assert resp_other.status_code == 201
+
+    reset_contact_rate_limiter()
+
+
+@pytest.mark.asyncio
 async def test_contact_messages_never_leak_on_public_surfaces(client: AsyncClient):
     """Proves that contact_messages are strictly private and never exposed on public GET endpoints."""
     # Public GET /api/public/contact must be 405 Method Not Allowed
@@ -189,7 +238,9 @@ async def test_security_headers_present_on_all_responses(client: AsyncClient):
     assert headers.get("X-Frame-Options") == "DENY"
     assert headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
     assert "geolocation=()" in headers.get("Permissions-Policy", "")
-    assert "default-src 'self'" in headers.get("Content-Security-Policy", "")
+    csp = headers.get("Content-Security-Policy", "")
+    assert "default-src 'self'" in csp
+    assert "https://cdn.jsdelivr.net" in csp
 
 
 @pytest.mark.asyncio

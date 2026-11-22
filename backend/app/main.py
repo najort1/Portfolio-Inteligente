@@ -72,8 +72,9 @@ async def add_security_headers(request, call_next):
         "default-src 'self'; "
         f"img-src 'self' data: https: {settings.FRONTEND_URL} https://images.unsplash.com https://avatars.githubusercontent.com https://media.licdn.com; "
         f"connect-src 'self' {settings.FRONTEND_URL} {settings.OPENAI_COMPATIBLE_BASE_URL} https://api.github.com https://api.linkedin.com; "
-        "style-src 'self' 'unsafe-inline'; "
-        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+        "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.jsdelivr.net; "
+        "font-src 'self' data: https://cdn.jsdelivr.net; "
         "frame-ancestors 'none';"
     )
     response.headers["Content-Security-Policy"] = csp

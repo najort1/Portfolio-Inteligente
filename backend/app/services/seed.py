@@ -279,7 +279,7 @@ PROJECTS_SEED: List[Dict[str, Any]] = [
   Relay -->|Publica com idempotência| Kafka["Apache Kafka Cluster"]
   Kafka --> Consumer["Serviço de Reconciliação"]
   Consumer -->|Valida Hash| RedisCache[("Redis Idempotency Cache")]""",
-        "demo_url": "http://localhost:8000/docs",
+        "demo_url": None,
         "outcome_metrics": [
             {"label": "Throughput", "value": "15.000 msg/s"},
             {"label": "Latência p99", "value": "< 18ms"},

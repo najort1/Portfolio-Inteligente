@@ -24,11 +24,26 @@ A modern, dual-persona (Business & Technical) engineering portfolio with autonom
    ```bash
    docker compose up --build
    ```
+   *Note: Database migrations are executed automatically upon container startup via `docker-entrypoint.sh` before Uvicorn starts.*
 
 3. Access the services:
    - Backend API & OpenAPI Docs: [http://localhost:8000/docs](http://localhost:8000/docs)
    - Backend Healthcheck: [http://localhost:8000/health](http://localhost:8000/health)
    - Frontend Web App: [http://localhost:3000](http://localhost:3000)
+
+## Upgrading Existing Deployments (Database Migrations)
+
+When upgrading existing deployments (e.g. from Slice 1 or revision 001):
+```bash
+# Inside docker container or virtual environment:
+alembic upgrade head
+```
+This applies migration `002_portfolio_polish` idempotently, adding i18n translation columns (`translations`), About/Stack/SEO CMS fields, case study metrics (`outcome_metrics`, `demo_url`), and the `contact_messages` table.
+
+## Project Demo URLs & Site URL Configuration
+
+- **Demo URLs (`demo_url`)**: Projects without a genuine public web demo have `demo_url` set to `None` in the database seed (avoiding hardcoded `localhost` links). Admins can configure genuine live demo URLs via `PUT /api/admin/projects/{id}` or the Admin Dashboard. When `demo_url` is absent, the frontend automatically omits the "Live Demo" button.
+- **Site URL (`NEXT_PUBLIC_SITE_URL`)**: Set `NEXT_PUBLIC_SITE_URL` in `.env` (e.g. `https://lucasvasconcelos.dev`) to ensure OpenGraph metadata and canonical URLs point to the production domain.
 
 ## Local Development (Without Docker)
 

@@ -171,7 +171,7 @@ async def test_ar_002_reject_default_secrets_in_production(
 
 
 @pytest.mark.asyncio
-async def test_ar_002_positive_control_strong_secret_in_production(monkeypatch):
+async def test_ar_002_positive_control_strong_secret_in_production(client: AsyncClient, monkeypatch):
     """
     AR-002 Positive Control:
     Proves that when ENVIRONMENT='production' (and ALLOW_DEV_AUTH=False) with a strong,
@@ -200,10 +200,8 @@ async def test_ar_002_positive_control_strong_secret_in_production(monkeypatch):
     assert decoded["role"] == "admin"
 
     # Admin route with genuine strong secret accepts token
-    transport = ASGITransport(app=app)
-    async with AsyncClient(transport=transport, base_url="http://test") as ac:
-        resp = await ac.get("/api/admin/projects", headers={"Authorization": f"Bearer {valid_token}"})
-        assert resp.status_code == 200
+    resp = await client.get("/api/admin/projects", headers={"Authorization": f"Bearer {valid_token}"})
+    assert resp.status_code == 200
 
     # Worker secret verifies correctly with genuine strong secret
     assert verify_worker_secret(strong_worker) is True

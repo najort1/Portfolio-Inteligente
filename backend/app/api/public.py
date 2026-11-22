@@ -1,6 +1,8 @@
+from collections import defaultdict
+import time
 import uuid
-from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from typing import Dict, List, Optional
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -389,21 +391,51 @@ async def create_reference(
     return ReferencePublicResponse.model_validate(new_ref)
 
 
+# In-memory sliding window rate limiter for contact form submissions (5 requests per rolling hour per IP)
+_contact_submission_timestamps: Dict[str, List[float]] = defaultdict(list)
+CONTACT_RATE_LIMIT_MAX_REQUESTS = 5
+CONTACT_RATE_LIMIT_WINDOW_SECONDS = 3600.0
+
+
+def reset_contact_rate_limiter() -> None:
+    """Helper to reset in-memory rate limiting state (useful for test isolation)."""
+    _contact_submission_timestamps.clear()
+
+
 @router.post(
     "/contact",
     status_code=status.HTTP_201_CREATED,
     summary="Submit a contact form message",
-    description="Allows public visitors to send a message. Includes honeypot anti-spam check.",
+    description="Allows public visitors to send a message. Includes honeypot anti-spam check and per-IP rate limiting (5 req/hr).",
 )
 async def submit_contact_message(
     payload: ContactMessageCreate,
+    request: Request,
     response: Response,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    # Anti-spam Honeypot: if website field is filled, silently return 200 without saving
+    # 1. Anti-spam Honeypot: if website field is filled, silently return 200 without saving or counting against limit
     if payload.website:
         response.status_code = status.HTTP_200_OK
         return {"ok": True, "message": "Mensagem enviada com sucesso."}
+
+    # 2. Extract client IP
+    client_ip = request.headers.get("x-forwarded-for")
+    if client_ip:
+        client_ip = client_ip.split(",")[0].strip()
+    else:
+        client_ip = request.client.host if request.client else "unknown"
+
+    # 3. Sliding window rate limit check
+    now = time.time()
+    cutoff = now - CONTACT_RATE_LIMIT_WINDOW_SECONDS
+    current_history = [ts for ts in _contact_submission_timestamps[client_ip] if ts > cutoff]
+    if len(current_history) >= CONTACT_RATE_LIMIT_MAX_REQUESTS:
+        _contact_submission_timestamps[client_ip] = current_history
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Muitas mensagens enviadas. Limite de 5 mensagens por hora excedido. Tente novamente mais tarde.",
+        )
 
     clean_name = sanitize_user_text(payload.name)
     clean_message = sanitize_user_text(payload.message)
@@ -430,5 +462,9 @@ async def submit_contact_message(
     db.add(msg)
     await db.commit()
     await db.refresh(msg)
+
+    # Record timestamp upon successful persistence
+    current_history.append(now)
+    _contact_submission_timestamps[client_ip] = current_history
 
     return {"ok": True, "id": str(msg.id), "message": "Mensagem enviada com sucesso."}

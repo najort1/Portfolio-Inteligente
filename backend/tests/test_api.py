@@ -328,3 +328,40 @@ async def test_internal_worker_secret_protection(client: AsyncClient):
     assert resp_valid.status_code == 200
     data = resp_valid.json()
     assert data["status"] == "SUCCESS"
+
+
+@pytest.mark.asyncio
+async def test_linkedin_oauth_disabled_by_default(client: AsyncClient, monkeypatch):
+    """
+    Proves FEAT-DISABLE-LINKEDIN-OAUTH-BY-DEFAULT:
+    1. GET /api/auth/linkedin/login returns 403 when ENABLE_LINKEDIN_OAUTH=False.
+    2. GET /api/auth/linkedin/callback returns 403 when ENABLE_LINKEDIN_OAUTH=False.
+    3. GET /api/auth/github/login continues to work normally.
+    4. When ENABLE_LINKEDIN_OAUTH=True, LinkedIn login is allowed.
+    """
+    monkeypatch.setattr(settings, "ENABLE_LINKEDIN_OAUTH", False)
+
+    # 1. LinkedIn login is forbidden
+    resp_ln_login = await client.get("/api/auth/linkedin/login")
+    assert resp_ln_login.status_code == 403
+    assert "desabilitado" in resp_ln_login.json()["detail"].lower()
+
+    # 2. LinkedIn callback is forbidden
+    resp_ln_cb = await client.get("/api/auth/linkedin/callback?code=mock&state=mock")
+    assert resp_ln_cb.status_code == 403
+    assert "desabilitado" in resp_ln_cb.json()["detail"].lower()
+
+    # 3. GitHub login works as expected
+    resp_gh = await client.get("/api/auth/github/login")
+    assert resp_gh.status_code == 200
+    data_gh = resp_gh.json()
+    assert "authorization_url" in data_gh
+    assert "github" in data_gh["authorization_url"].lower()
+
+    # 4. Re-enabling LinkedIn allows login
+    monkeypatch.setattr(settings, "ENABLE_LINKEDIN_OAUTH", True)
+    resp_ln_enabled = await client.get("/api/auth/linkedin/login")
+    assert resp_ln_enabled.status_code == 200
+    data_ln = resp_ln_enabled.json()
+    assert "authorization_url" in data_ln
+    assert "linkedin" in data_ln["authorization_url"].lower()

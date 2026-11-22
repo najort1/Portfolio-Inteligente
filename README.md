@@ -45,6 +45,20 @@ This applies migration `002_portfolio_polish` idempotently, adding i18n translat
 - **Demo URLs (`demo_url`)**: Projects without a genuine public web demo have `demo_url` set to `None` in the database seed (avoiding hardcoded `localhost` links). Admins can configure genuine live demo URLs via `PUT /api/admin/projects/{id}` or the Admin Dashboard. When `demo_url` is absent, the frontend automatically omits the "Live Demo" button.
 - **Site URL (`NEXT_PUBLIC_SITE_URL`)**: Set `NEXT_PUBLIC_SITE_URL` in `.env` (e.g. `https://lucasvasconcelos.dev`) to ensure OpenGraph metadata and canonical URLs point to the production domain.
 
+## OAuth Authentication (GitHub Active / LinkedIn Optional)
+
+Por padrão, apenas a autenticação via **GitHub** está habilitada para envio de recomendações sociais e login administrativo. A integração com **LinkedIn OAuth** permanece totalmente implementada no código, porém desabilitada por padrão (`ENABLE_LINKEDIN_OAUTH=false`) pois o LinkedIn exige uma organização corporativa verificada para liberar o produto de Sign-In.
+
+Para reativar a autenticação com LinkedIn:
+1. Configure as credenciais no arquivo `.env`:
+   ```bash
+   ENABLE_LINKEDIN_OAUTH=true
+   NEXT_PUBLIC_ENABLE_LINKEDIN_OAUTH=true
+   LINKEDIN_CLIENT_ID=sua_client_id_aqui
+   LINKEDIN_CLIENT_SECRET=sua_client_secret_aqui
+   ```
+2. Reinicie os serviços (`docker compose up -d` ou reinicialização dos processos locais). O botão "Autenticar com LinkedIn" voltará a ser exibido no modal de recomendações e as rotas `/api/auth/linkedin/*` aceitarão conexões.
+
 ## Local Development (Without Docker)
 
 ### Backend

@@ -42,6 +42,7 @@ services:
       GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
       LINKEDIN_CLIENT_ID: ${LINKEDIN_CLIENT_ID:-}
       LINKEDIN_CLIENT_SECRET: ${LINKEDIN_CLIENT_SECRET:-}
+      ENABLE_LINKEDIN_OAUTH: ${ENABLE_LINKEDIN_OAUTH:-false}
     ports:
       - "8000:8000"
     entrypoint: ["/bin/sh", "/app/docker-entrypoint.sh"]
@@ -60,6 +61,7 @@ services:
     environment:
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
       NEXT_PUBLIC_SITE_URL: ${NEXT_PUBLIC_SITE_URL:-http://localhost:3000}
+      NEXT_PUBLIC_ENABLE_LINKEDIN_OAUTH: ${NEXT_PUBLIC_ENABLE_LINKEDIN_OAUTH:-false}
       BACKEND_INTERNAL_URL: ${BACKEND_INTERNAL_URL:-http://backend:8000}
       WORKER_SECRET: ${WORKER_SECRET:-dev-worker-secret-key}
     ports:

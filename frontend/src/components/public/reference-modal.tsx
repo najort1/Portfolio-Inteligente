@@ -243,14 +243,16 @@ export function ReferenceModal({
                   Autenticar com GitHub
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleOAuthLogin("linkedin")}
-                  className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-[#0077b5] hover:bg-[#006396] text-white text-xs font-semibold transition-colors shadow-sm"
-                >
-                  <Linkedin className="w-4 h-4" />
-                  Autenticar com LinkedIn
-                </button>
+                {process.env.NEXT_PUBLIC_ENABLE_LINKEDIN_OAUTH === "true" && (
+                  <button
+                    type="button"
+                    onClick={() => handleOAuthLogin("linkedin")}
+                    className="w-full flex items-center justify-center gap-2.5 py-2.5 px-4 rounded-lg bg-[#0077b5] hover:bg-[#006396] text-white text-xs font-semibold transition-colors shadow-sm"
+                  >
+                    <Linkedin className="w-4 h-4" />
+                    Autenticar com LinkedIn
+                  </button>
+                )}
 
                 <div className="relative py-2">
                   <div className="absolute inset-0 flex items-center">

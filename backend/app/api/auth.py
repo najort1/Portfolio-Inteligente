@@ -172,6 +172,12 @@ async def oauth_login(
             detail=f"Unsupported OAuth provider: '{provider}'. Supported: 'github', 'linkedin'.",
         )
 
+    if provider == "linkedin" and not settings.ENABLE_LINKEDIN_OAUTH:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Login com LinkedIn está desabilitado neste ambiente. Utilize o GitHub.",
+        )
+
     state = generate_oauth_state(provider)
 
     if provider == "github":
@@ -256,6 +262,12 @@ async def oauth_callback(
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail=f"Unsupported provider: {provider}",
+        )
+
+    if provider == "linkedin" and not settings.ENABLE_LINKEDIN_OAUTH:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Login com LinkedIn está desabilitado neste ambiente. Utilize o GitHub.",
         )
 
     # 1. Verify CSRF State

@@ -74,6 +74,7 @@ class Settings(BaseSettings):
     GITHUB_CLIENT_SECRET: Optional[str] = None
     LINKEDIN_CLIENT_ID: Optional[str] = None
     LINKEDIN_CLIENT_SECRET: Optional[str] = None
+    ENABLE_LINKEDIN_OAUTH: bool = False
 
     # URLs & Networking
     FRONTEND_URL: str = "http://localhost:3000"

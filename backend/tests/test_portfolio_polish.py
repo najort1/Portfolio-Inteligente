@@ -99,50 +99,69 @@ async def test_contact_form_honeypot_silently_returns_200_without_persisting(cli
 
 
 @pytest.mark.asyncio
-async def test_contact_form_rate_limiter_blocks_after_5_submissions(client: AsyncClient):
+async def test_contact_form_rate_limiter_blocks_after_5_submissions(client: AsyncClient, monkeypatch):
     """
     Proves AR-020: POST /api/public/contact enforces a sliding window rate limit of 5 genuine
-    messages per rolling hour per client IP. The 6th rapid submission returns HTTP 429.
+    messages per rolling hour keyed on the real TCP peer. Rotating/spoofing X-Forwarded-For does NOT
+    bypass the 429 rate limit because untrusted proxies are not allowed to set client IP.
     """
-    from app.api.public import reset_contact_rate_limiter
+    from app.api.public import reset_contact_rate_limiter, _contact_submission_timestamps
     reset_contact_rate_limiter()
 
-    custom_headers = {"X-Forwarded-For": "203.0.113.42"}
+    # Ensure TRUSTED_PROXY_IPS is empty (default)
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_IPS", [])
 
-    # Submissions 1 through 5 must succeed with 201
+    # Submissions 1 through 5 from this peer must succeed with 201
     for i in range(1, 6):
         payload = {
             "name": f"Recrutador {i}",
             "email": f"recrutador{i}@enterprise.com",
             "message": f"Mensagem legítima de contato número {i} sobre oportunidade Staff.",
         }
-        resp = await client.post("/api/public/contact", json=payload, headers=custom_headers)
+        resp = await client.post("/api/public/contact", json=payload)
         assert resp.status_code == 201, f"Expected 201 on attempt {i}, got {resp.status_code}"
 
-    # Submission 6 from the same IP must be rejected with 429 Too Many Requests
+    # Submission 6 from the same peer must be rejected with 429 Too Many Requests
     payload_6 = {
         "name": "Recrutador 6",
         "email": "recrutador6@enterprise.com",
         "message": "Mensagem que deve ultrapassar o limite por IP permitido.",
     }
-    resp_6 = await client.post("/api/public/contact", json=payload_6, headers=custom_headers)
+    resp_6 = await client.post("/api/public/contact", json=payload_6)
     assert resp_6.status_code == 429
     assert "excedido" in resp_6.json()["detail"].lower()
 
-    # Honeypot submission from the same IP still returns 200 silently
+    # Anti-spoofing verification: Rotating/spoofing X-Forwarded-For does NOT bypass 429
+    spoofed_headers_1 = {"X-Forwarded-For": "198.51.100.11"}
+    resp_spoof_1 = await client.post("/api/public/contact", json=payload_6, headers=spoofed_headers_1)
+    assert resp_spoof_1.status_code == 429, "Spoofed XFF must not bypass 429 when peer is untrusted"
+
+    spoofed_headers_2 = {"X-Forwarded-For": "203.0.113.88, 10.0.0.1"}
+    resp_spoof_2 = await client.post("/api/public/contact", json=payload_6, headers=spoofed_headers_2)
+    assert resp_spoof_2.status_code == 429, "Spoofed XFF must not bypass 429 when peer is untrusted"
+
+    # Verify that spoofed IPs did not create new entries in the in-memory map
+    assert "198.51.100.11" not in _contact_submission_timestamps
+    assert "203.0.113.88" not in _contact_submission_timestamps
+
+    # Honeypot submission from the same peer still returns 200 silently
     honeypot_payload = {
         "name": "Spammer Bot",
         "email": "spammer@bot.com",
         "message": "Mensagem de spam com honeypot preenchido.",
         "website": "http://spam.xyz",
     }
-    resp_hp = await client.post("/api/public/contact", json=honeypot_payload, headers=custom_headers)
+    resp_hp = await client.post("/api/public/contact", json=honeypot_payload)
     assert resp_hp.status_code == 200
 
-    # Submission from a different IP is allowed (isolated rate limit per IP)
-    different_ip_headers = {"X-Forwarded-For": "198.51.100.99"}
-    resp_other = await client.post("/api/public/contact", json=payload_6, headers=different_ip_headers)
-    assert resp_other.status_code == 201
+    # Trusted proxy support: when peer IP is in TRUSTED_PROXY_IPS, XFF first entry is honored
+    reset_contact_rate_limiter()
+    # In httpx ASGITransport, peer host is typically 'testclient' or '127.0.0.1'
+    monkeypatch.setattr(settings, "TRUSTED_PROXY_IPS", ["testclient", "127.0.0.1"])
+    trusted_proxy_headers = {"X-Forwarded-For": "203.0.113.99"}
+    resp_proxy = await client.post("/api/public/contact", json=payload_6, headers=trusted_proxy_headers)
+    assert resp_proxy.status_code == 201
+    assert "203.0.113.99" in _contact_submission_timestamps
 
     reset_contact_rate_limiter()
 

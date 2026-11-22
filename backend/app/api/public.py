@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
+from app.config import settings
 from app.core.resolver import resolve_project
 from app.core.security import sanitize_user_text
 from app.models.contact_message import ContactMessage
@@ -395,11 +396,53 @@ async def create_reference(
 _contact_submission_timestamps: Dict[str, List[float]] = defaultdict(list)
 CONTACT_RATE_LIMIT_MAX_REQUESTS = 5
 CONTACT_RATE_LIMIT_WINDOW_SECONDS = 3600.0
+MAX_RATE_LIMITER_ENTRIES = 10000
 
 
 def reset_contact_rate_limiter() -> None:
     """Helper to reset in-memory rate limiting state (useful for test isolation)."""
     _contact_submission_timestamps.clear()
+
+
+def get_client_ip(request: Request) -> str:
+    """
+    Derives client identity safely:
+    Uses request.client.host (the real TCP peer) by default.
+    Only honors X-Forwarded-For if request.client.host is in settings.TRUSTED_PROXY_IPS,
+    preventing arbitrary client-supplied XFF spoofing from bypassing rate limits.
+    """
+    peer_ip = request.client.host if request.client else "unknown"
+    if peer_ip in settings.TRUSTED_PROXY_IPS:
+        xff = request.headers.get("x-forwarded-for")
+        if xff:
+            first_entry = xff.split(",")[0].strip()
+            if first_entry:
+                return first_entry
+    return peer_ip
+
+
+def _prune_rate_limiter_map(cutoff: float) -> None:
+    """Evicts expired timestamps and bounds the map to MAX_RATE_LIMITER_ENTRIES."""
+    if len(_contact_submission_timestamps) < MAX_RATE_LIMITER_ENTRIES:
+        return
+
+    # Phase 1: remove keys with no timestamps newer than cutoff
+    expired_keys = [
+        ip for ip, timestamps in _contact_submission_timestamps.items()
+        if not any(ts > cutoff for ts in timestamps)
+    ]
+    for k in expired_keys:
+        del _contact_submission_timestamps[k]
+
+    # Phase 2: if still at or above cap, evict oldest entries
+    if len(_contact_submission_timestamps) >= MAX_RATE_LIMITER_ENTRIES:
+        sorted_keys = sorted(
+            _contact_submission_timestamps.keys(),
+            key=lambda k: max(_contact_submission_timestamps[k]) if _contact_submission_timestamps[k] else 0,
+        )
+        excess = len(_contact_submission_timestamps) - MAX_RATE_LIMITER_ENTRIES + 1
+        for k in sorted_keys[:excess]:
+            del _contact_submission_timestamps[k]
 
 
 @router.post(
@@ -419,16 +462,14 @@ async def submit_contact_message(
         response.status_code = status.HTTP_200_OK
         return {"ok": True, "message": "Mensagem enviada com sucesso."}
 
-    # 2. Extract client IP
-    client_ip = request.headers.get("x-forwarded-for")
-    if client_ip:
-        client_ip = client_ip.split(",")[0].strip()
-    else:
-        client_ip = request.client.host if request.client else "unknown"
+    # 2. Extract client IP safely (peer IP unless peer is in TRUSTED_PROXY_IPS)
+    client_ip = get_client_ip(request)
 
-    # 3. Sliding window rate limit check
+    # 3. Sliding window rate limit check with bounded map maintenance
     now = time.time()
     cutoff = now - CONTACT_RATE_LIMIT_WINDOW_SECONDS
+    _prune_rate_limiter_map(cutoff)
+
     current_history = [ts for ts in _contact_submission_timestamps[client_ip] if ts > cutoff]
     if len(current_history) >= CONTACT_RATE_LIMIT_MAX_REQUESTS:
         _contact_submission_timestamps[client_ip] = current_history

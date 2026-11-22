@@ -105,16 +105,11 @@ export function ProjectDetailClient({
   const keyPatterns = normalizeListField(technicalCopy.key_patterns);
   const techHighlights = normalizeListField(technicalCopy.tech_highlights);
 
-  // Outcome metrics fallback if null
+  // Outcome metrics: only use authentic metrics from the backend; never fabricate numbers
   const outcomeMetrics =
     project.outcome_metrics && project.outcome_metrics.length > 0
       ? project.outcome_metrics
-      : [
-          { label: isEn ? "Uptime SLA" : "SLA de Disponibilidade", value: "99.99%" },
-          { label: isEn ? "Latency p99" : "Latência p99", value: "< 15ms" },
-          { label: isEn ? "Throughput Capacity" : "Capacidade de Vazão", value: "40k+ ops/s" },
-          { label: isEn ? "Fault Recovery" : "Recuperação de Falha", value: "Zero Downtime" },
-        ];
+      : null;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#07090e] text-[#f3f4f6] tech-grid-pattern selection:bg-sky-500/30 selection:text-white">
@@ -341,19 +336,27 @@ export function ProjectDetailClient({
                   </div>
                 </div>
 
-                {/* Outcome Metrics Strip */}
-                <div className="grid grid-cols-2 gap-2.5 pt-4 border-t border-slate-850">
-                  {outcomeMetrics.slice(0, 4).map((m, i) => (
-                    <div key={i} className="p-2.5 rounded-xl bg-[#07090e]/80 border border-emerald-800/40">
-                      <div className="text-sm sm:text-base font-extrabold font-mono text-emerald-400">
-                        {m.value}
+                {/* Outcome Metrics Strip: rendered ONLY when authentic metrics exist from backend */}
+                {outcomeMetrics && outcomeMetrics.length > 0 ? (
+                  <div className="grid grid-cols-2 gap-2.5 pt-4 border-t border-slate-850">
+                    {outcomeMetrics.slice(0, 4).map((m, i) => (
+                      <div key={i} className="p-2.5 rounded-xl bg-[#07090e]/80 border border-emerald-800/40">
+                        <div className="text-sm sm:text-base font-extrabold font-mono text-emerald-400">
+                          {m.value}
+                        </div>
+                        <div className="text-[10px] font-mono text-slate-400 truncate">
+                          {m.label}
+                        </div>
                       </div>
-                      <div className="text-[10px] font-mono text-slate-400 truncate">
-                        {m.label}
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="pt-3 border-t border-slate-850">
+                    <p className="text-[11px] font-mono text-slate-500 italic">
+                      {isEn ? "Detailed metrics available on request" : "Métricas detalhadas sob consulta"}
+                    </p>
+                  </div>
+                )}
               </div>
             </div>
           </section>

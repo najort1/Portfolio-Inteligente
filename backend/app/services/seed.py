@@ -76,6 +76,69 @@ SITE_SETTINGS_SEED: Dict[str, Any] = {
         "outbox pattern), particionamento de dados e contratos estritos de APIs com tipagem estática e testes "
         "automatizados de ponta a ponta."
     ),
+    "about_title": "Trajetória Técnica & Liderança em Engenharia",
+    "about_body": (
+        "Iniciei minha jornada em sistemas de missão crítica há mais de uma década, passando por modernização "
+        "de mainframes bancários, migração para microsserviços em larga escala e arquitetura de plataformas de pagamentos "
+        "de alto throughput. Minha atuação combina visão de negócio pragmática com rigor técnico irrestrito: contratos de "
+        "APIs tipados, tolerância a falhas distribuída, testes automatizados e autonomia operacional com observabilidade ponta a ponta."
+    ),
+    "location": "São Paulo, Brasil (UTC-3)",
+    "availability_note": "Disponível para liderança técnica sênior/staff, arquitetura consultiva e projetos de alto impacto",
+    "cv_url": "/cv/lucas-vasconcelos-cv-pt.pdf",
+    "seo_description": "Portfólio de Engenharia de Software Autônoma de Lucas Vasconcelos — Principal Software Engineer & Cloud Architect especializado em sistemas distribuídos, concorrência e resiliência.",
+    "seo_og_image": "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=1200&q=80",
+    "seo_keywords": "engenharia de software, arquitetura distribuída, microservices, cloud, kafka, python, go, typescript, kubernetes, sistemas concorrentes",
+    "stack_groups": [
+        {
+            "domain": "Backend & Concorrência",
+            "items": ["Python", "FastAPI", "Go", "Kotlin / Java", "Spring Boot", "SQLAlchemy 2.0 Async", "gRPC"],
+        },
+        {
+            "domain": "Frontend & Design Systems",
+            "items": ["TypeScript", "Next.js 15 (App Router)", "React 19", "Tailwind CSS", "Mermaid.js"],
+        },
+        {
+            "domain": "Dados, Filas & Cache",
+            "items": ["PostgreSQL", "Apache Kafka", "Redis", "ClickHouse", "Debezium (CDC)"],
+        },
+        {
+            "domain": "Infraestrutura & Segurança",
+            "items": ["Docker", "Kubernetes", "AWS (ECS/Aurora/S3)", "Terraform", "Open Policy Agent (OPA)", "OpenTelemetry"],
+        },
+    ],
+    "translations": {
+        "en": {
+            "business_headline": "Strategic Software Engineering Driven by Business Impact and Scale",
+            "business_bio": (
+                "With over 10 years leading high-impact technology initiatives in fintechs and enterprise platforms, "
+                "I turn technical complexity into resilient, profitable digital products. Focused on time-to-market reduction, "
+                "cloud cost optimization, and secure data governance."
+            ),
+            "business_summary": (
+                "Specialist in aligning software architecture with EBITDA goals, customer retention, and global expansion, "
+                "ensuring every line of code delivers measurable business ROI."
+            ),
+            "technical_headline": "Distributed Systems, Event-Driven Architecture and Concurrent Engineering",
+            "technical_bio": (
+                "Solutions Architect with deep domain expertise in low-latency distributed systems, event-driven microservices "
+                "(Kafka/RabbitMQ), relational and NoSQL databases, Kubernetes orchestration, and autonomous CI/CD pipelines. "
+                "Practitioner of Clean Architecture, DDD, and observability."
+            ),
+            "technical_summary": (
+                "Daily focus on asynchronous concurrency, fault tolerance (circuit breakers, dead letter queues, outbox pattern), "
+                "database partitioning, and strict typed API contracts with end-to-end automated testing."
+            ),
+            "about_title": "Engineering Trajectory & Technical Leadership",
+            "about_body": (
+                "I started my career in mission-critical systems over a decade ago, navigating banking mainframe modernization, "
+                "large-scale microservices migrations, and high-throughput payment architectures. My work combines pragmatic business "
+                "vision with uncompromising engineering rigor: typed API contracts, distributed fault tolerance, automated testing, "
+                "and operational autonomy with end-to-end observability."
+            ),
+            "availability_note": "Available for Senior/Staff Technical Leadership, architectural advisory, and high-impact distributed challenges",
+        }
+    },
     "judge_config": default_judge_config(),
 }
 
@@ -134,6 +197,30 @@ PROJECTS_SEED: List[Dict[str, Any]] = [
   NewCore --> NewDB[("PostgreSQL Aurora")]
   CDC["Debezium CDC"] --> NewDB
   CDC -->|Reconciliação Reversa| Mainframe""",
+        "demo_url": None,
+        "outcome_metrics": [
+            {"label": "Economia Anual", "value": "R$ 4.2M+"},
+            {"label": "Time-to-Market", "value": "6m -> 2sem"},
+            {"label": "Downtime Operacional", "value": "0.00%"},
+            {"label": "Convivência Dual-Run", "value": "90 dias"},
+        ],
+        "translations": {
+            "en": {
+                "title": "Strangler Fig Core Banking Modernization & Migration (Enterprise Case)",
+                "business_copy": {
+                    "pitch": "Phased migration of a mission-critical legacy core banking monolith to event-driven microservices with zero downtime.",
+                    "target_audience": "Tier-1 financial institutions and critical enterprise infrastructure platforms.",
+                    "business_value": "Over R$ 4.2M annual savings in legacy mainframe licensing and release cycle reduction from 6 months to 2 weeks.",
+                    "problem_solved": "Elimination of systemic operational risk from aging mainframe infrastructure and obsolescence of legacy talent.",
+                },
+                "technical_copy": {
+                    "architecture_summary": "Strangler Fig pattern with intelligent API Gateway traffic routing, asynchronous CDC replication with Debezium, and continuous financial transaction reconciliation.",
+                    "key_patterns": "Strangler Fig Pattern, Branch by Abstraction, Change Data Capture (CDC), Blue-Green Deployments, Saga Pattern",
+                    "tech_highlights": "Dual-run cross-validation reconciling millions of transactions daily for 90 days with zero cent divergence.",
+                    "trade_offs": "Temporary dual infrastructure run costs during coexistence in exchange for zero downtime risk.",
+                },
+            }
+        },
         "human_overrides": {
             "title": "Modernização e Migração Strangler Fig de Core Bancário (Case Enterprise)",
             "is_featured": True,
@@ -192,6 +279,30 @@ PROJECTS_SEED: List[Dict[str, Any]] = [
   Relay -->|Publica com idempotência| Kafka["Apache Kafka Cluster"]
   Kafka --> Consumer["Serviço de Reconciliação"]
   Consumer -->|Valida Hash| RedisCache[("Redis Idempotency Cache")]""",
+        "demo_url": "http://localhost:8000/docs",
+        "outcome_metrics": [
+            {"label": "Throughput", "value": "15.000 msg/s"},
+            {"label": "Latência p99", "value": "< 18ms"},
+            {"label": "Cobertura de Testes", "value": "94.2%"},
+            {"label": "Inconsistências", "value": "0 (Deduplicado)"},
+        ],
+        "translations": {
+            "en": {
+                "title": "Aurora: Asynchronous Event Processing & Concurrent Transaction Engine",
+                "business_copy": {
+                    "pitch": "High-throughput messaging engine for real-time banking reconciliation without data loss.",
+                    "target_audience": "Fintechs, payment processors, and high-volume e-commerce platforms.",
+                    "business_value": "99.8% reduction in reconciliation discrepancies and 40% messaging infrastructure cost savings.",
+                    "problem_solved": "Elimination of the dual-write problem between relational databases and message brokers.",
+                },
+                "technical_copy": {
+                    "architecture_summary": "Decoupled hexagonal architecture integrating PostgreSQL with Outbox Table and atomic Redis deduplication before Kafka publishing.",
+                    "key_patterns": "Transactional Outbox Pattern, Idempotent Consumer, Circuit Breaker, Domain-Driven Design (DDD)",
+                    "tech_highlights": "Async connection pooling with asyncpg, consistent hashing topic partitioning, and OpenTelemetry instrumentation.",
+                    "trade_offs": "12ms additional latency introduced by the Outbox poller in exchange for strict at-least-once delivery guarantee.",
+                },
+            }
+        },
         "human_overrides": {},
     },
     # 3. Approved Open Source 2 (GITHUB_AI)
@@ -243,6 +354,30 @@ PROJECTS_SEED: List[Dict[str, Any]] = [
   Sidecar -->|Avaliação Local| OPA_WASM["OPA Engine (WASM)"]
   Sidecar -->|Sync Políticas| Central["Policy Server Central"]
   Central --> Redis[("Redis Policy Store")]""",
+        "demo_url": "https://github.com/lucasvasconcelos/sentinel-guard-mesh",
+        "outcome_metrics": [
+            {"label": "Decisão de Política p99", "value": "< 0.8ms"},
+            {"label": "Economia de RPCs", "value": "92%"},
+            {"label": "Throughput por Nó", "value": "45.000 req/s"},
+            {"label": "Auditoria de Compliance", "value": "100% Rastreada"},
+        ],
+        "translations": {
+            "en": {
+                "title": "Sentinel: Distributed Authorization Mesh with OPA and Hierarchical Cache",
+                "business_copy": {
+                    "pitch": "Unified access control governance and fine-grained authorization for microservice ecosystems.",
+                    "target_audience": "Enterprises with strict compliance needs (LGPD, SOC2, PCI-DSS) and multiple product engineering squads.",
+                    "business_value": "Zero authorization rework across squads and 100% auditable centralized access policies.",
+                    "problem_solved": "Authorization inconsistencies and privilege escalations across heterogeneous backend services.",
+                },
+                "technical_copy": {
+                    "architecture_summary": "Sidecar proxy evaluating OPA policies compiled to WebAssembly with L1 local in-memory cache and L2 distributed Redis cache.",
+                    "key_patterns": "Sidecar Pattern, Attribute-Based Access Control (ABAC), Cache Stampede Protection",
+                    "tech_highlights": "Sub-millisecond p99 policy evaluation via identity warm cache and gRPC multiplexing.",
+                    "trade_offs": "Eventual consistency of up to 2 seconds for token revocation across peripheral edge nodes.",
+                },
+            }
+        },
         "human_overrides": {},
     },
     # 4. Approved Open Source 3 (GITHUB_AI)
@@ -293,6 +428,30 @@ PROJECTS_SEED: List[Dict[str, Any]] = [
   RingBuf --> Batcher["Adaptive Micro-Batcher"]
   Batcher -->|Escrita em Lote| ClickHouse[("ClickHouse Columnar DB")]
   Prom["Prometheus"] -.->|Scrape /metrics| Edge""",
+        "demo_url": "https://github.com/lucasvasconcelos/pulse-metric-stream",
+        "outcome_metrics": [
+            {"label": "Ingestão por Nó", "value": "50.000 evt/s"},
+            {"label": "Alocações no Loop Crítico", "value": "0 Bytes"},
+            {"label": "Compressão de Armazenamento", "value": "78% (ZSTD)"},
+            {"label": "Redução de Custo de Nuvem", "value": "65%"},
+        ],
+        "translations": {
+            "en": {
+                "title": "Pulse: Large-Scale IoT Metric Ingestion Engine with Adaptive Micro-Batching",
+                "business_copy": {
+                    "pitch": "Massive telemetry ingestion platform for industrial IoT sensors and connected vehicle fleets.",
+                    "target_audience": "Industry 4.0, logistics operators, and telecommunications providers.",
+                    "business_value": "50,000 events/sec per node capacity at 65% lower infrastructure cost than proprietary SaaS solutions.",
+                    "problem_solved": "Severe degradation of traditional relational databases under massive and continuous telemetry write pressure.",
+                },
+                "technical_copy": {
+                    "architecture_summary": "Concurrent Go pipeline featuring lock-free ring buffers, adaptive time-window micro-batching, and columnar storage in ClickHouse.",
+                    "key_patterns": "Disruptor Pattern, Bulkhead, Adaptive Batching, Columnar Storage",
+                    "tech_highlights": "Zero memory allocations in binary decoding critical loop and native ZSTD compression.",
+                    "trade_offs": "Controlled 500ms visibility latency due to adaptive micro-batching buffer.",
+                },
+            }
+        },
         "human_overrides": {},
     },
     # 5. Rejected CRUD Cemetery 1

@@ -60,6 +60,30 @@ app.add_middleware(
 )
 
 
+@app.middleware("http")
+async def add_security_headers(request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "geolocation=(), microphone=(), camera=()"
+
+    csp = (
+        "default-src 'self'; "
+        f"img-src 'self' data: https: {settings.FRONTEND_URL} https://images.unsplash.com https://avatars.githubusercontent.com https://media.licdn.com; "
+        f"connect-src 'self' {settings.FRONTEND_URL} {settings.OPENAI_COMPATIBLE_BASE_URL} https://api.github.com https://api.linkedin.com; "
+        "style-src 'self' 'unsafe-inline'; "
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+        "frame-ancestors 'none';"
+    )
+    response.headers["Content-Security-Policy"] = csp
+
+    if settings.ENVIRONMENT == "production":
+        response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
+
+    return response
+
+
 @app.get(
     "/health",
     response_model=HealthResponse,

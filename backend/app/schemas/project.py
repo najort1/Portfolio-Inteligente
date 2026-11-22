@@ -39,6 +39,9 @@ class ProjectPublicResponse(BaseModel):
     business_copy: Optional[Dict[str, Any]] = None
     technical_copy: Optional[Dict[str, Any]] = None
     mermaid_diagram: Optional[str] = None
+    demo_url: Optional[str] = None
+    outcome_metrics: List[Dict[str, Any]] = Field(default_factory=list)
+    translations: Dict[str, Any] = Field(default_factory=dict)
     created_at: datetime.datetime
     updated_at: datetime.datetime
 

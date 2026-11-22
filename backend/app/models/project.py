@@ -124,6 +124,20 @@ class Project(Base):
         Text,
         nullable=True,
     )
+    demo_url: Mapped[Optional[str]] = mapped_column(
+        String(500),
+        nullable=True,
+    )
+    outcome_metrics: Mapped[Optional[List[Dict[str, Any]]]] = mapped_column(
+        JSON_VARIANT,
+        nullable=True,
+        default=list,
+    )
+    translations: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSON_VARIANT,
+        nullable=True,
+        default=dict,
+    )
     human_overrides: Mapped[Dict[str, Any]] = mapped_column(
         JSON_VARIANT,
         nullable=False,

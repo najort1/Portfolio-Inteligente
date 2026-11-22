@@ -49,6 +49,22 @@ class SiteSettings(Base):
     technical_bio: Mapped[str] = mapped_column(Text, nullable=False)
     technical_summary: Mapped[str] = mapped_column(Text, nullable=False)
 
+    # About, Career & Profile
+    about_title: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    about_body: Mapped[str | None] = mapped_column(Text, nullable=True)
+    location: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    availability_note: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    cv_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    # SEO & Metadata
+    seo_description: Mapped[str | None] = mapped_column(Text, nullable=True)
+    seo_og_image: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    seo_keywords: Mapped[str | None] = mapped_column(String(500), nullable=True)
+
+    # Structured Stack Groups & Multilingual Translations
+    stack_groups: Mapped[list | None] = mapped_column(JSON_VARIANT, nullable=True, default=list)
+    translations: Mapped[dict | None] = mapped_column(JSON_VARIANT, nullable=True, default=dict)
+
     # AI Judge Settings
     judge_config: Mapped[Dict[str, Any]] = mapped_column(
         JSON_VARIANT,

@@ -15,6 +15,9 @@ OVERRIDABLE_FIELDS = {
     "rejection_roast",
     "is_featured",
     "display_order",
+    "demo_url",
+    "outcome_metrics",
+    "translations",
 }
 
 
@@ -60,6 +63,9 @@ class ResolvedProject:
     rejection_roast: Optional[str]
     is_featured: bool
     display_order: int
+    demo_url: Optional[str] = None
+    outcome_metrics: List[Dict[str, Any]] = field(default_factory=list)
+    translations: Dict[str, Any] = field(default_factory=dict)
 
     # Metadata flag indicating if human overrides are active
     has_overrides: bool = field(default=False)
@@ -115,6 +121,17 @@ def resolve_project(project: Project) -> ResolvedProject:
         if "display_order" in overrides
         else project.display_order
     )
+    effective_demo_url = overrides.get("demo_url", getattr(project, "demo_url", None))
+    effective_outcome_metrics = (
+        overrides["outcome_metrics"]
+        if "outcome_metrics" in overrides
+        else list(getattr(project, "outcome_metrics", None) or [])
+    )
+    effective_translations = (
+        overrides["translations"]
+        if "translations" in overrides
+        else dict(getattr(project, "translations", None) or {})
+    )
 
     has_active_overrides = any(k in overrides for k in OVERRIDABLE_FIELDS)
 
@@ -155,6 +172,9 @@ def resolve_project(project: Project) -> ResolvedProject:
         rejection_roast=effective_rejection_roast,
         is_featured=effective_is_featured,
         display_order=effective_display_order,
+        demo_url=effective_demo_url,
+        outcome_metrics=effective_outcome_metrics,
+        translations=effective_translations,
         has_overrides=has_active_overrides,
     )
 

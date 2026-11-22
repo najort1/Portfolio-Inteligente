@@ -7,11 +7,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, require_admin
 from app.core.resolver import resolve_project
+from app.models.contact_message import ContactMessage
 from app.models.project import Project
 from app.models.reference import Reference
 from app.models.site_settings import SiteSettings
 from app.models.sync_run import SyncRun
 from app.schemas.auth import AuthUser
+from app.schemas.contact_message import ContactMessageResponse, ContactMessageStatusUpdate
 from app.schemas.project import ProjectAdminResponse
 from app.schemas.reference import ReferenceAdminResponse
 from app.schemas.site_settings import SiteSettingsAdminResponse
@@ -35,6 +37,16 @@ class UpdateSiteSettingsRequest(BaseModel):
     technical_headline: Optional[str] = None
     technical_bio: Optional[str] = None
     technical_summary: Optional[str] = None
+    about_title: Optional[str] = None
+    about_body: Optional[str] = None
+    location: Optional[str] = None
+    availability_note: Optional[str] = None
+    cv_url: Optional[str] = None
+    seo_description: Optional[str] = None
+    seo_og_image: Optional[str] = None
+    seo_keywords: Optional[str] = None
+    stack_groups: Optional[List[Dict[str, Any]]] = None
+    translations: Optional[Dict[str, Any]] = None
     judge_config: Optional[Dict[str, Any]] = None
 
 
@@ -51,6 +63,9 @@ class CreateManualProjectRequest(BaseModel):
     technical_copy: Optional[Dict[str, Any]] = None
     mermaid_diagram: Optional[str] = None
     technical_justification: Optional[str] = None
+    demo_url: Optional[str] = None
+    outcome_metrics: Optional[List[Dict[str, Any]]] = None
+    translations: Optional[Dict[str, Any]] = None
 
 
 class UpdateProjectRequest(BaseModel):
@@ -64,6 +79,9 @@ class UpdateProjectRequest(BaseModel):
     technical_copy: Optional[Dict[str, Any]] = None
     detected_stack: Optional[List[str]] = None
     mermaid_diagram: Optional[str] = None
+    demo_url: Optional[str] = None
+    outcome_metrics: Optional[List[Dict[str, Any]]] = None
+    translations: Optional[Dict[str, Any]] = None
 
 
 class ModerateReferenceRequest(BaseModel):
@@ -100,6 +118,9 @@ def _to_project_admin_response(p: Project) -> ProjectAdminResponse:
         business_copy=rp.business_copy,
         technical_copy=rp.technical_copy,
         mermaid_diagram=rp.mermaid_diagram,
+        demo_url=rp.demo_url,
+        outcome_metrics=rp.outcome_metrics,
+        translations=rp.translations,
         created_at=p.created_at,
         updated_at=p.updated_at,
         ai_status=p.ai_status,
@@ -182,6 +203,12 @@ async def create_manual_project(payload: CreateManualProjectRequest, db: AsyncSe
         human_overrides["mermaid_diagram"] = sanitized_mermaid
     if payload.technical_justification:
         human_overrides["technical_justification"] = payload.technical_justification
+    if payload.demo_url:
+        human_overrides["demo_url"] = payload.demo_url
+    if payload.outcome_metrics:
+        human_overrides["outcome_metrics"] = payload.outcome_metrics
+    if payload.translations:
+        human_overrides["translations"] = payload.translations
 
     new_project = Project(
         id=uuid.uuid4(),
@@ -198,6 +225,9 @@ async def create_manual_project(payload: CreateManualProjectRequest, db: AsyncSe
         ai_technical_copy=payload.technical_copy,
         ai_mermaid_diagram=sanitized_mermaid,
         ai_technical_justification=payload.technical_justification,
+        demo_url=payload.demo_url,
+        outcome_metrics=payload.outcome_metrics or [],
+        translations=payload.translations or {},
         human_overrides=human_overrides,
     )
     db.add(new_project)
@@ -251,6 +281,15 @@ async def update_admin_project(
         overrides["detected_stack"] = payload.detected_stack
     if payload.mermaid_diagram is not None:
         overrides["mermaid_diagram"] = sanitize_mermaid_diagram(payload.mermaid_diagram)
+    if payload.demo_url is not None:
+        overrides["demo_url"] = payload.demo_url
+        p.demo_url = payload.demo_url
+    if payload.outcome_metrics is not None:
+        overrides["outcome_metrics"] = payload.outcome_metrics
+        p.outcome_metrics = payload.outcome_metrics
+    if payload.translations is not None:
+        overrides["translations"] = payload.translations
+        p.translations = payload.translations
     if payload.human_overrides is not None:
         overrides.update(payload.human_overrides)
         if "mermaid_diagram" in overrides and overrides["mermaid_diagram"]:
@@ -375,3 +414,40 @@ async def list_admin_sync_runs(
     res = await db.execute(stmt)
     runs = res.scalars().all()
     return [SyncRunResponse.model_validate(r) for r in runs]
+
+
+# 5. Contact Messages Management
+@router.get("/contact-messages", response_model=List[ContactMessageResponse])
+async def list_contact_messages(db: AsyncSession = Depends(get_db)):
+    stmt = select(ContactMessage).order_by(ContactMessage.created_at.desc())
+    res = await db.execute(stmt)
+    messages = res.scalars().all()
+    return [ContactMessageResponse.model_validate(m) for m in messages]
+
+
+@router.patch("/contact-messages/{message_id}", response_model=ContactMessageResponse)
+async def update_contact_message_status(
+    message_id: uuid.UUID,
+    payload: ContactMessageStatusUpdate,
+    db: AsyncSession = Depends(get_db),
+):
+    msg = await db.get(ContactMessage, message_id)
+    if not msg:
+        raise HTTPException(status_code=404, detail="Contact message not found")
+    msg.status = payload.status
+    await db.commit()
+    await db.refresh(msg)
+    return ContactMessageResponse.model_validate(msg)
+
+
+@router.delete("/contact-messages/{message_id}")
+async def delete_contact_message(
+    message_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+):
+    msg = await db.get(ContactMessage, message_id)
+    if not msg:
+        raise HTTPException(status_code=404, detail="Contact message not found")
+    await db.delete(msg)
+    await db.commit()
+    return {"ok": True, "message": "Contact message deleted successfully", "id": str(message_id)}

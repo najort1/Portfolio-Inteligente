@@ -1,6 +1,6 @@
 import uuid
 from typing import List, Optional
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -8,10 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user, get_db
 from app.core.resolver import resolve_project
 from app.core.security import sanitize_user_text
+from app.models.contact_message import ContactMessage
 from app.models.project import Project
 from app.models.reference import Reference
 from app.models.site_settings import SiteSettings
 from app.schemas.auth import AuthUser
+from app.schemas.contact_message import ContactMessageCreate
 from app.schemas.graph import GraphData, GraphLink, GraphNode
 from app.schemas.project import ProjectCemeteryResponse, ProjectPublicResponse
 from app.schemas.reference import ReferenceCreate, ReferencePublicResponse
@@ -122,6 +124,9 @@ async def list_public_projects(
             business_copy=rp.business_copy,
             technical_copy=rp.technical_copy,
             mermaid_diagram=rp.mermaid_diagram,
+            demo_url=rp.demo_url,
+            outcome_metrics=rp.outcome_metrics,
+            translations=rp.translations,
             created_at=rp.created_at,
             updated_at=rp.updated_at,
         )
@@ -221,6 +226,9 @@ async def get_project_by_slug(
         business_copy=rp.business_copy,
         technical_copy=rp.technical_copy,
         mermaid_diagram=rp.mermaid_diagram,
+        demo_url=rp.demo_url,
+        outcome_metrics=rp.outcome_metrics,
+        translations=rp.translations,
         created_at=rp.created_at,
         updated_at=rp.updated_at,
     )
@@ -379,3 +387,48 @@ async def create_reference(
     await db.refresh(new_ref)
 
     return ReferencePublicResponse.model_validate(new_ref)
+
+
+@router.post(
+    "/contact",
+    status_code=status.HTTP_201_CREATED,
+    summary="Submit a contact form message",
+    description="Allows public visitors to send a message. Includes honeypot anti-spam check.",
+)
+async def submit_contact_message(
+    payload: ContactMessageCreate,
+    response: Response,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    # Anti-spam Honeypot: if website field is filled, silently return 200 without saving
+    if payload.website:
+        response.status_code = status.HTTP_200_OK
+        return {"ok": True, "message": "Mensagem enviada com sucesso."}
+
+    clean_name = sanitize_user_text(payload.name)
+    clean_message = sanitize_user_text(payload.message)
+    clean_email = str(payload.email).strip().lower()
+
+    if len(clean_name) < 2 or len(clean_name) > 120:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Nome deve conter entre 2 e 120 caracteres.",
+        )
+    if len(clean_message) < 10 or len(clean_message) > 2000:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Mensagem deve conter entre 10 e 2000 caracteres.",
+        )
+
+    msg = ContactMessage(
+        id=uuid.uuid4(),
+        name=clean_name,
+        email=clean_email,
+        message=clean_message,
+        status="NEW",
+    )
+    db.add(msg)
+    await db.commit()
+    await db.refresh(msg)
+
+    return {"ok": True, "id": str(msg.id), "message": "Mensagem enviada com sucesso."}

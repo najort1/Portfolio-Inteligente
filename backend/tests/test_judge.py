@@ -310,3 +310,107 @@ async def test_openai_compatible_judge_provider_markdown_fences():
     assert res.score == 3.0
     assert res.status == "REJECTED"
     assert "cemitério" in res.rejection_roast.lower()
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_judge_provider_malformed_unescaped_quotes_in_mermaid():
+    """
+    Proves F2: OpenAICompatibleJudgeProvider handles malformed model output where
+    mermaid_diagram contains unescaped double quotes and raw newlines without crashing.
+    """
+    import httpx
+    import unittest.mock
+
+    malformed_payload = """```json
+{
+  "score": 9.2,
+  "approved": true,
+  "status": "APPROVED",
+  "technical_justification": "Arquitetura distribuída com Outbox Pattern exemplar.",
+  "rejection_roast": null,
+  "detected_stack": ["Python", "Kafka"],
+  "business_copy": {
+    "pitch": "Motor de mensageria",
+    "target_audience": "Fintechs",
+    "business_value": "99% menos erros",
+    "problem_solved": "Elimina dual-write"
+  },
+  "technical_copy": {
+    "architecture_summary": "Hexagonal desacoplada",
+    "key_patterns": "Outbox, Idempotency",
+    "tech_highlights": "Sub-millisecond",
+    "trade_offs": "Consistência eventual"
+  },
+  "mermaid_diagram": "flowchart TD
+  Client["Cliente / Requisição"] --> Core["Core Engine"]
+  Core --> DB[("PostgreSQL Aurora")]"
+}
+```"""
+
+    async def mock_post(self, url, *args, **kwargs):
+        return httpx.Response(200, json={"choices": [{"message": {"content": malformed_payload}}]})
+
+    provider = OpenAICompatibleJudgeProvider(base_url="http://127.0.0.1:8787")
+    with unittest.mock.patch.object(httpx.AsyncClient, "post", mock_post):
+        res = await provider.evaluate_repository({"name": "aurora-engine"}, {"min_score_approval": 7.0})
+
+    assert res.score == 9.2
+    assert res.status == "APPROVED"
+    assert res.approved is True
+    assert 'Client["Cliente / Requisição"]' in res.mermaid_diagram
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_judge_provider_corrective_re_request_on_severe_malformed_json():
+    """
+    Proves F2: When initial model output is severely malformed JSON beyond repair,
+    OpenAICompatibleJudgeProvider sends ONE corrective re-request and parses the corrected response.
+    """
+    import httpx
+    import unittest.mock
+
+    severe_malformed = "THIS IS NOT JSON AT ALL: { score: 9, approved: true "
+    corrected_payload = """{
+  "score": 8.0,
+  "approved": true,
+  "status": "APPROVED",
+  "technical_justification": "Código corrigido e válido.",
+  "rejection_roast": null,
+  "detected_stack": ["Go"],
+  "business_copy": {
+    "pitch": "Plataforma IoT",
+    "target_audience": "Telecom",
+    "business_value": "Alto",
+    "problem_solved": "Volume"
+  },
+  "technical_copy": {
+    "architecture_summary": "Go pipeline",
+    "key_patterns": "Disruptor",
+    "tech_highlights": "Zero-alloc",
+    "trade_offs": "Micro-batch"
+  },
+  "mermaid_diagram": "flowchart LR\\n  A --> B"
+}"""
+
+    call_count = 0
+
+    async def mock_post(self, url, *args, **kwargs):
+        nonlocal call_count
+        call_count += 1
+        if call_count == 1:
+            return httpx.Response(200, json={"choices": [{"message": {"content": severe_malformed}}]})
+        else:
+            # Verify the corrective request contains the corrective user message
+            body = kwargs.get("json", {})
+            messages = body.get("messages", [])
+            last_msg = messages[-1]
+            assert "The previous output had a JSON syntax error" in last_msg["content"]
+            return httpx.Response(200, json={"choices": [{"message": {"content": corrected_payload}}]})
+
+    provider = OpenAICompatibleJudgeProvider(base_url="http://127.0.0.1:8787")
+    with unittest.mock.patch.object(httpx.AsyncClient, "post", mock_post):
+        res = await provider.evaluate_repository({"name": "pulse-stream"}, {"min_score_approval": 7.0})
+
+    assert call_count == 2
+    assert res.score == 8.0
+    assert res.status == "APPROVED"

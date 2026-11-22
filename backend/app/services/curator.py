@@ -101,20 +101,24 @@ async def run_curation_sync(
         extractor = ContextExtractor(gh_client)
 
         if not judge_provider:
-            ai_provider = judge_config.get("ai_provider") or settings.AI_PROVIDER
-            if ai_provider in ("openai_compatible", "openai"):
-                base_url = judge_config.get("openai_base_url") or settings.OPENAI_COMPATIBLE_BASE_URL
-                model = judge_config.get("openai_model") or settings.OPENAI_COMPATIBLE_MODEL
-                api_key = judge_config.get("openai_api_key") or settings.OPENAI_COMPATIBLE_API_KEY
-                judge_provider = OpenAICompatibleJudgeProvider(
-                    base_url=base_url,
-                    model=model,
-                    api_key=api_key,
-                )
-            elif ai_provider == "gemini" and settings.GEMINI_API_KEY:
-                judge_provider = GeminiJudgeProvider(api_key=settings.GEMINI_API_KEY)
-            else:
+            # F1: Hermetic test isolation: always use MockJudgeProvider under test environment
+            if settings.ENVIRONMENT == "test":
                 judge_provider = MockJudgeProvider()
+            else:
+                ai_provider = judge_config.get("ai_provider") or settings.AI_PROVIDER
+                if ai_provider in ("openai_compatible", "openai"):
+                    base_url = judge_config.get("openai_base_url") or settings.OPENAI_COMPATIBLE_BASE_URL
+                    model = judge_config.get("openai_model") or settings.OPENAI_COMPATIBLE_MODEL
+                    api_key = judge_config.get("openai_api_key") or settings.OPENAI_COMPATIBLE_API_KEY
+                    judge_provider = OpenAICompatibleJudgeProvider(
+                        base_url=base_url,
+                        model=model,
+                        api_key=api_key,
+                    )
+                elif ai_provider == "gemini" and settings.GEMINI_API_KEY:
+                    judge_provider = GeminiJudgeProvider(api_key=settings.GEMINI_API_KEY)
+                else:
+                    judge_provider = MockJudgeProvider()
 
         # 3. List GitHub Repositories
         repos = await gh_client.list_user_repositories(settings.GITHUB_USERNAME)

@@ -1,6 +1,6 @@
 import os
 from pathlib import Path
-from typing import Dict, Any, List
+from typing import Dict, Any, List, Optional, Union
 
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import letter
@@ -214,12 +214,17 @@ def build_cv_pdf(output_path: str, lang: str = "pt") -> str:
     return str(output_path)
 
 
-def generate_all_cvs() -> Dict[str, str]:
+def generate_all_cvs(output_dir: Optional[str | Path] = None) -> Dict[str, str]:
     """
-    Generates both PT-BR and EN versions of the ATS-friendly CV in frontend/public/cv/
+    Generates both PT-BR and EN versions of the ATS-friendly CV.
+    Defaults to frontend/public/cv/ when output_dir is not provided.
     """
-    base_dir = Path(__file__).resolve().parent.parent.parent.parent
-    cv_dir = base_dir / "frontend" / "public" / "cv"
+    if output_dir is None:
+        base_dir = Path(__file__).resolve().parent.parent.parent.parent
+        cv_dir = base_dir / "frontend" / "public" / "cv"
+    else:
+        cv_dir = Path(output_dir)
+
     cv_dir.mkdir(parents=True, exist_ok=True)
 
     pt_path = str(cv_dir / "lucas-vasconcelos-cv-pt.pdf")

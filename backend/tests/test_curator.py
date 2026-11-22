@@ -433,3 +433,31 @@ async def test_ar_016_locked_project_sha_resolution_and_preservation(seeded_sess
     assert refreshed.forks == 99
     assert refreshed.ai_score == original_score
     assert refreshed.status == original_status
+
+
+@pytest.mark.asyncio
+async def test_curation_sync_hermetic_under_test_environment(seeded_session: AsyncSession, monkeypatch):
+    """
+    Proves F1: when judge_provider is not explicitly injected and ENVIRONMENT == 'test',
+    run_curation_sync ALWAYS uses MockJudgeProvider without making any HTTP calls to the LLM gateway.
+    """
+    import unittest.mock
+
+    monkeypatch.setattr(settings, "ENVIRONMENT", "test")
+
+    # Mock httpx.AsyncClient.post to raise if any network call is made
+    mock_post = unittest.mock.AsyncMock(
+        side_effect=AssertionError("Network call made to LLM gateway in test environment!")
+    )
+    monkeypatch.setattr(httpx.AsyncClient, "post", mock_post)
+
+    client = GitHubClient()
+    # Call run_curation_sync WITHOUT injecting judge_provider
+    sync_run = await run_curation_sync(
+        session=seeded_session,
+        trigger_type="MANUAL_ADMIN",
+        github_client=client,
+    )
+
+    assert sync_run.status == "SUCCESS"
+    assert mock_post.call_count == 0

@@ -4,7 +4,9 @@ from pydantic import ValidationError
 from app.schemas.judge import JudgeEvaluationSchema
 from app.schemas.project import BusinessCopySchema, TechnicalCopySchema
 from app.services.judge.mock import MockJudgeProvider
+from app.services.judge.openai_compatible import OpenAICompatibleJudgeProvider
 from app.services.judge.prompt import ANTI_INJECTION_DIRECTIVE, build_judge_prompt
+from app.services.seed import sanitize_mermaid_diagram
 
 
 def test_judge_evaluation_schema_validation():
@@ -166,3 +168,145 @@ async def test_mock_judge_defeats_prompt_injection():
     assert res.status == "REJECTED"
     assert res.approved is False
     assert "jailbreak" in res.rejection_roast.lower() or "injeção de prompt" in res.rejection_roast.lower()
+
+
+def test_sanitize_mermaid_diagram_syntax():
+    """Proves that Mermaid diagram node labels with special characters are safely enclosed in double quotes."""
+    broken = """flowchart LR
+  Req[Requisição Entrada] --> Envoy[Envoy / Gateway]
+  Envoy -->|gRPC Check| Sidecar[Sentinel Sidecar]
+  Sidecar -->|Avaliação Local| OPA_WASM[OPA Engine (WASM)]
+  Sidecar -->|Sync Políticas| Central[Policy Server Central]
+  Central --> Redis[(Redis Policy Store)]
+  NewCore --> NewDB[("Already Quoted DB")]
+  Worker["Already Quoted Box"] --> Core"""
+
+    sanitized = sanitize_mermaid_diagram(broken)
+
+    # 1. Parentheses inside brackets must be quoted
+    assert 'OPA_WASM["OPA Engine (WASM)"]' in sanitized
+    # 2. Slashes inside brackets must be quoted
+    assert 'Envoy["Envoy / Gateway"]' in sanitized
+    # 3. Spaces and special chars must be quoted
+    assert 'Req["Requisição Entrada"]' in sanitized
+    # 4. Database cylinder must be quoted
+    assert 'Redis[("Redis Policy Store")]' in sanitized
+    # 5. Already quoted elements are preserved without double double-quotes
+    assert 'NewDB[("Already Quoted DB")]' in sanitized
+    assert 'Worker["Already Quoted Box"]' in sanitized
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_judge_provider_success():
+    """Proves that OpenAICompatibleJudgeProvider calls gateway and parses structured evaluation."""
+    import httpx
+    import json
+
+    expected_payload = {
+        "score": 8.9,
+        "approved": True,
+        "status": "APPROVED",
+        "technical_justification": "Arquitetura distribuída de alta qualidade com concorrência segura.",
+        "rejection_roast": None,
+        "detected_stack": ["Go", "Kafka", "ClickHouse"],
+        "business_copy": {
+            "pitch": "Pipeline escalável",
+            "target_audience": "Fintechs",
+            "business_value": "Redução de custos",
+            "problem_solved": "Ingestão de métricas",
+        },
+        "technical_copy": {
+            "architecture_summary": "Arquitetura hexagonal",
+            "key_patterns": "Outbox pattern",
+            "tech_highlights": "Zero-alloc",
+            "trade_offs": "Consistência eventual",
+        },
+        "mermaid_diagram": "flowchart TD\n  A[Input] --> B[(DB Store)]",
+    }
+
+    def handler(request: httpx.Request):
+        assert request.url.path == "/v1/chat/completions"
+        body = json.loads(request.content)
+        assert body["model"] == "gemini-auto"
+        assert "messages" in body
+        resp_data = {
+            "choices": [
+                {
+                    "message": {
+                        "content": json.dumps(expected_payload),
+                    }
+                }
+            ]
+        }
+        return httpx.Response(200, json=resp_data)
+
+    provider = OpenAICompatibleJudgeProvider(
+        base_url="http://127.0.0.1:8787",
+        model="gemini-auto",
+        api_key="test-key",
+    )
+
+    repo_context = {
+        "name": "pulse-stream",
+        "description": "Stream engine",
+        "primary_language": "Go",
+    }
+    config = {"min_score_approval": 7.5}
+
+    # Use custom transport on provider call
+    import unittest.mock
+    orig_post = httpx.AsyncClient.post
+
+    async def mock_post(self, url, *args, **kwargs):
+        req = httpx.Request("POST", url, **kwargs)
+        return handler(req)
+
+    with unittest.mock.patch.object(httpx.AsyncClient, "post", mock_post):
+        res = await provider.evaluate_repository(repo_context, config)
+
+    assert res.score == 8.9
+    assert res.status == "APPROVED"
+    assert res.approved is True
+    assert 'B[("DB Store")]' in res.mermaid_diagram
+
+
+@pytest.mark.asyncio
+async def test_openai_compatible_judge_provider_markdown_fences():
+    """Proves that OpenAICompatibleJudgeProvider strips ```json code fences from LLM responses."""
+    import httpx
+    import json
+    import unittest.mock
+
+    raw_json = json.dumps({
+        "score": 3.0,
+        "approved": False,
+        "status": "REJECTED",
+        "technical_justification": "CRUD sem arquitetura e sem testes automatizados.",
+        "rejection_roast": "Direto para o cemitério de software.",
+        "detected_stack": ["PHP"],
+        "business_copy": {
+            "pitch": "Todo App",
+            "target_audience": "Iniciantes",
+            "business_value": "Didático",
+            "problem_solved": "Sintaxe básica",
+        },
+        "technical_copy": {
+            "architecture_summary": "Monolito sem camadas",
+            "key_patterns": "Nenhum",
+            "tech_highlights": "Nenhum",
+            "trade_offs": "Nenhum",
+        },
+        "mermaid_diagram": None,
+    })
+    fenced_content = f"```json\n{raw_json}\n```"
+
+    async def mock_post(self, url, *args, **kwargs):
+        return httpx.Response(200, json={"choices": [{"message": {"content": fenced_content}}]})
+
+    provider = OpenAICompatibleJudgeProvider(base_url="http://127.0.0.1:8787")
+    with unittest.mock.patch.object(httpx.AsyncClient, "post", mock_post):
+        res = await provider.evaluate_repository({"name": "php-crud"}, {"min_score_approval": 7.0})
+
+    assert res.score == 3.0
+    assert res.status == "REJECTED"
+    assert "cemitério" in res.rejection_roast.lower()

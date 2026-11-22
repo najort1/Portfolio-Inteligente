@@ -1,6 +1,7 @@
 import asyncio
 import logging
-from typing import Any, Dict, List
+import re
+from typing import Any, Dict, List, Optional
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -10,6 +11,39 @@ from app.models.reference import Reference
 from app.models.site_settings import SiteSettings, default_judge_config
 
 logger = logging.getLogger(__name__)
+
+
+def sanitize_mermaid_diagram(diagram: Optional[str]) -> Optional[str]:
+    """
+    Sanitizes Mermaid.js flowchart diagrams to prevent syntax errors in Mermaid version 12+.
+    Mermaid breaks when node labels contain unescaped parentheses, slashes, ampersands,
+    or other special characters. This helper wraps any unquoted node label in double quotes:
+    - ID[Label with special chars / (parens)] -> ID["Label with special chars / (parens)"]
+    - ID[(Database Shape)] -> ID[("Database Shape")]
+    """
+    if not diagram:
+        return diagram
+
+    def replace_node(match: re.Match) -> str:
+        node_id = match.group(1)
+        content = match.group(2).strip()
+
+        # Handle database cylinder [ ( ... ) ]
+        if content.startswith("(") and content.endswith(")"):
+            inner = content[1:-1].strip()
+            if inner.startswith('"') and inner.endswith('"'):
+                return f'{node_id}[({inner})]'
+            return f'{node_id}[("{inner}")]'
+
+        # Handle already quoted box ["..."]
+        if content.startswith('"') and content.endswith('"'):
+            return f'{node_id}[{content}]'
+
+        # Standard box: wrap in double quotes
+        return f'{node_id}["{content}"]'
+
+    # Match node_id[...] where node_id is identifier and not preceded by [ or |
+    return re.sub(r'(?<![\[|A-Za-z0-9_])([A-Za-z0-9_]+)\[([^\[\]\n]+)\]', replace_node, diagram)
 
 
 SITE_SETTINGS_SEED: Dict[str, Any] = {
@@ -94,11 +128,11 @@ PROJECTS_SEED: List[Dict[str, Any]] = [
             "trade_offs": "Custo temporário de infraestrutura duplicada durante o período de convivência em prol de risco zero de indisponibilidade.",
         },
         "ai_mermaid_diagram": """flowchart TD
-  Canal[Canais Digitais & PIX] --> Router[API Gateway / Traffic Router]
-  Router -->|80% Tráfego Migrado| NewCore[Novo Core Microsserviços]
-  Router -->|20% Transações Antigas| Mainframe[Mainframe / Cobol Legado]
-  NewCore --> NewDB[(PostgreSQL Aurora)]
-  CDC[Debezium CDC] --> NewDB
+  Canal["Canais Digitais & PIX"] --> Router["API Gateway / Traffic Router"]
+  Router -->|80% Tráfego Migrado| NewCore["Novo Core Microsserviços"]
+  Router -->|20% Transações Antigas| Mainframe["Mainframe / Cobol Legado"]
+  NewCore --> NewDB[("PostgreSQL Aurora")]
+  CDC["Debezium CDC"] --> NewDB
   CDC -->|Reconciliação Reversa| Mainframe""",
         "human_overrides": {
             "title": "Modernização e Migração Strangler Fig de Core Bancário (Case Enterprise)",
@@ -152,12 +186,12 @@ PROJECTS_SEED: List[Dict[str, Any]] = [
             "trade_offs": "Latência adicional de 12ms introduzida pelo poller do Outbox em troca de garantia estrita de entrega at-least-once com idempotência.",
         },
         "ai_mermaid_diagram": """flowchart TD
-  Client[Cliente API] -->|HTTP POST /events| API[FastAPI Gateway]
-  API -->|Grava Transação + Outbox| DB[(PostgreSQL)]
-  Relay[Outbox Relay Worker] -->|CDC / Polling| DB
-  Relay -->|Publica com idempotência| Kafka[Apache Kafka Cluster]
-  Kafka --> Consumer[Serviço de Reconciliação]
-  Consumer -->|Valida Hash| RedisCache[(Redis Idempotency Cache)]""",
+  Client["Cliente API"] -->|HTTP POST /events| API["FastAPI Gateway"]
+  API -->|Grava Transação + Outbox| DB[("PostgreSQL")]
+  Relay["Outbox Relay Worker"] -->|CDC / Polling| DB
+  Relay -->|Publica com idempotência| Kafka["Apache Kafka Cluster"]
+  Kafka --> Consumer["Serviço de Reconciliação"]
+  Consumer -->|Valida Hash| RedisCache[("Redis Idempotency Cache")]""",
         "human_overrides": {},
     },
     # 3. Approved Open Source 2 (GITHUB_AI)
@@ -204,11 +238,11 @@ PROJECTS_SEED: List[Dict[str, Any]] = [
             "trade_offs": "Consistência eventual de até 2 segundos na propagação de revogação de tokens em nós periféricos.",
         },
         "ai_mermaid_diagram": """flowchart LR
-  Req[Requisição Entrada] --> Envoy[Envoy / Gateway]
-  Envoy -->|gRPC Check| Sidecar[Sentinel Sidecar]
-  Sidecar -->|Avaliação Local| OPA_WASM[OPA Engine (WASM)]
-  Sidecar -->|Sync Políticas| Central[Policy Server Central]
-  Central --> Redis[(Redis Policy Store)]""",
+  Req["Requisição Entrada"] --> Envoy["Envoy / Gateway"]
+  Envoy -->|gRPC Check| Sidecar["Sentinel Sidecar"]
+  Sidecar -->|Avaliação Local| OPA_WASM["OPA Engine (WASM)"]
+  Sidecar -->|Sync Políticas| Central["Policy Server Central"]
+  Central --> Redis[("Redis Policy Store")]""",
         "human_overrides": {},
     },
     # 4. Approved Open Source 3 (GITHUB_AI)
@@ -254,11 +288,11 @@ PROJECTS_SEED: List[Dict[str, Any]] = [
             "trade_offs": "Métricas ficam visíveis para consulta com atraso controlado de até 500ms devido ao buffer de escrita em lote.",
         },
         "ai_mermaid_diagram": """flowchart TD
-  Sensors[Sensores IoT] -->|gRPC / Protobuf| Edge[Pulse Ingestion Daemon]
-  Edge --> RingBuf[Lock-free Ring Buffer]
-  RingBuf --> Batcher[Adaptive Micro-Batcher]
-  Batcher -->|Escrita em Lote| ClickHouse[(ClickHouse Columnar DB)]
-  Prom[Prometheus] -.->|Scrape /metrics| Edge""",
+  Sensors["Sensores IoT"] -->|gRPC / Protobuf| Edge["Pulse Ingestion Daemon"]
+  Edge --> RingBuf["Lock-free Ring Buffer"]
+  RingBuf --> Batcher["Adaptive Micro-Batcher"]
+  Batcher -->|Escrita em Lote| ClickHouse[("ClickHouse Columnar DB")]
+  Prom["Prometheus"] -.->|Scrape /metrics| Edge""",
         "human_overrides": {},
     },
     # 5. Rejected CRUD Cemetery 1
@@ -496,8 +530,49 @@ async def seed_database(session: AsyncSession) -> Dict[str, int]:
             counts["references"] += 1
 
     await session.commit()
+    await repair_mermaid_diagrams(session)
+    await session.commit()
     logger.info("Database seeding completed idempotently: %s", counts)
     return counts
+
+
+async def repair_mermaid_diagrams(session: AsyncSession) -> int:
+    """
+    Repairs Mermaid diagram syntax across existing DB rows:
+    - Wraps node labels containing special characters or spaces in double quotes.
+    - Also repairs human_overrides['mermaid_diagram'] if present.
+    Returns the number of projects updated.
+    """
+    stmt = select(Project)
+    res = await session.execute(stmt)
+    projects = res.scalars().all()
+    updated_count = 0
+
+    for proj in projects:
+        changed = False
+        if proj.ai_mermaid_diagram:
+            sanitized = sanitize_mermaid_diagram(proj.ai_mermaid_diagram)
+            if sanitized != proj.ai_mermaid_diagram:
+                proj.ai_mermaid_diagram = sanitized
+                changed = True
+
+        if proj.human_overrides and isinstance(proj.human_overrides, dict):
+            if "mermaid_diagram" in proj.human_overrides and proj.human_overrides["mermaid_diagram"]:
+                sanitized_override = sanitize_mermaid_diagram(proj.human_overrides["mermaid_diagram"])
+                if sanitized_override != proj.human_overrides["mermaid_diagram"]:
+                    overrides = dict(proj.human_overrides)
+                    overrides["mermaid_diagram"] = sanitized_override
+                    proj.human_overrides = overrides
+                    changed = True
+
+        if changed:
+            updated_count += 1
+
+    if updated_count > 0:
+        await session.flush()
+        logger.info("Repaired Mermaid diagram syntax in %d project(s).", updated_count)
+
+    return updated_count
 
 
 async def main() -> None:

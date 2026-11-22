@@ -17,6 +17,7 @@ from app.schemas.reference import ReferenceAdminResponse
 from app.schemas.site_settings import SiteSettingsAdminResponse
 from app.schemas.sync_run import SyncRunResponse
 from app.services.curator import run_curation_sync, trigger_frontend_revalidation
+from app.services.seed import sanitize_mermaid_diagram
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"], dependencies=[Depends(require_admin)])
 
@@ -134,7 +135,12 @@ async def update_admin_site_settings(
         raise HTTPException(status_code=404, detail="Site settings not found.")
 
     for field, val in payload.model_dump(exclude_unset=True).items():
-        setattr(s, field, val)
+        if field == "judge_config" and isinstance(val, dict) and s.judge_config:
+            merged = dict(s.judge_config)
+            merged.update(val)
+            s.judge_config = merged
+        else:
+            setattr(s, field, val)
 
     await db.commit()
     await db.refresh(s)
@@ -165,14 +171,15 @@ async def create_manual_project(payload: CreateManualProjectRequest, db: AsyncSe
         "is_featured": payload.is_featured,
         "display_order": payload.display_order,
     }
+    sanitized_mermaid = sanitize_mermaid_diagram(payload.mermaid_diagram) if payload.mermaid_diagram else None
     if payload.business_copy:
         human_overrides["business_copy"] = payload.business_copy
     if payload.technical_copy:
         human_overrides["technical_copy"] = payload.technical_copy
     if payload.detected_stack:
         human_overrides["detected_stack"] = payload.detected_stack
-    if payload.mermaid_diagram:
-        human_overrides["mermaid_diagram"] = payload.mermaid_diagram
+    if sanitized_mermaid:
+        human_overrides["mermaid_diagram"] = sanitized_mermaid
     if payload.technical_justification:
         human_overrides["technical_justification"] = payload.technical_justification
 
@@ -189,7 +196,7 @@ async def create_manual_project(payload: CreateManualProjectRequest, db: AsyncSe
         ai_detected_stack=payload.detected_stack,
         ai_business_copy=payload.business_copy,
         ai_technical_copy=payload.technical_copy,
-        ai_mermaid_diagram=payload.mermaid_diagram,
+        ai_mermaid_diagram=sanitized_mermaid,
         ai_technical_justification=payload.technical_justification,
         human_overrides=human_overrides,
     )
@@ -243,9 +250,11 @@ async def update_admin_project(
     if payload.detected_stack is not None:
         overrides["detected_stack"] = payload.detected_stack
     if payload.mermaid_diagram is not None:
-        overrides["mermaid_diagram"] = payload.mermaid_diagram
+        overrides["mermaid_diagram"] = sanitize_mermaid_diagram(payload.mermaid_diagram)
     if payload.human_overrides is not None:
         overrides.update(payload.human_overrides)
+        if "mermaid_diagram" in overrides and overrides["mermaid_diagram"]:
+            overrides["mermaid_diagram"] = sanitize_mermaid_diagram(overrides["mermaid_diagram"])
 
     p.human_overrides = overrides
 

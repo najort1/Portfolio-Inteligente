@@ -16,6 +16,8 @@ from app.services.github_client import GitHubClient
 from app.services.judge.base import BaseJudgeProvider
 from app.services.judge.gemini import GeminiJudgeProvider
 from app.services.judge.mock import MockJudgeProvider
+from app.services.judge.openai_compatible import OpenAICompatibleJudgeProvider
+from app.services.seed import sanitize_mermaid_diagram
 
 logger = logging.getLogger(__name__)
 
@@ -99,8 +101,17 @@ async def run_curation_sync(
         extractor = ContextExtractor(gh_client)
 
         if not judge_provider:
-            ai_provider = judge_config.get("ai_provider", "gemini")
-            if ai_provider == "gemini" and settings.GEMINI_API_KEY:
+            ai_provider = judge_config.get("ai_provider") or settings.AI_PROVIDER
+            if ai_provider in ("openai_compatible", "openai"):
+                base_url = judge_config.get("openai_base_url") or settings.OPENAI_COMPATIBLE_BASE_URL
+                model = judge_config.get("openai_model") or settings.OPENAI_COMPATIBLE_MODEL
+                api_key = judge_config.get("openai_api_key") or settings.OPENAI_COMPATIBLE_API_KEY
+                judge_provider = OpenAICompatibleJudgeProvider(
+                    base_url=base_url,
+                    model=model,
+                    api_key=api_key,
+                )
+            elif ai_provider == "gemini" and settings.GEMINI_API_KEY:
                 judge_provider = GeminiJudgeProvider(api_key=settings.GEMINI_API_KEY)
             else:
                 judge_provider = MockJudgeProvider()
@@ -196,6 +207,9 @@ async def run_curation_sync(
                 # AR-011: enforce dynamic threshold
                 if hasattr(eval_result, "apply_threshold"):
                     eval_result = eval_result.apply_threshold(min_score)
+
+                if eval_result.mermaid_diagram:
+                    eval_result.mermaid_diagram = sanitize_mermaid_diagram(eval_result.mermaid_diagram)
 
                 if eval_result.status == "APPROVED":
                     sync_run.repos_approved += 1

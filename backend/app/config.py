@@ -61,6 +61,10 @@ class Settings(BaseSettings):
     ALLOW_DEV_AUTH: bool = False
 
     # AI & GitHub
+    AI_PROVIDER: str = "openai_compatible"
+    OPENAI_COMPATIBLE_BASE_URL: str = "http://127.0.0.1:8787"
+    OPENAI_COMPATIBLE_MODEL: str = "gemini-auto"
+    OPENAI_COMPATIBLE_API_KEY: str = "not-needed"
     GEMINI_API_KEY: Optional[str] = None
     GITHUB_USERNAME: str = "octocat"
     GITHUB_TOKEN: Optional[str] = None

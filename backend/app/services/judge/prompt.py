@@ -35,7 +35,7 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
     "tech_highlights": "Destaques de código, concorrência, testes ou performance",
     "trade_offs": "Trade-offs técnicos assumidos e limitações conscientes"
   },
-  "mermaid_diagram": "Diagrama Mermaid.js (iniciando com 'flowchart TD' ou 'flowchart LR') representando o fluxo arquitetural; se rejeitado, pode ser null"
+  "mermaid_diagram": "Diagrama Mermaid.js (iniciando com 'flowchart TD' ou 'flowchart LR') representando o fluxo arquitetural; se rejeitado, pode ser null. REGRA CRÍTICA DE SINTAXE MERMAID: Todos os labels de nós contendo caracteres especiais como parênteses ( ), barras /, &, dois-pontos :, vírgulas, hifens ou espaços DEVEM OBRIGATORIAMENTE ser envolvidos em aspas duplas, por exemplo: NodeId[\"Texto com (Detalhes) / Info\"]. Nunca deixe parênteses soltos dentro de colchetes sem aspas duplas."
 }
 """
 

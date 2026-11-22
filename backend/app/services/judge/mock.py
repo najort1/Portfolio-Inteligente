@@ -165,10 +165,10 @@ class MockJudgeProvider(BaseJudgeProvider):
             ),
             mermaid_diagram=(
                 "flowchart TD\n"
-                "  Client[Cliente / API Gateway] --> Core[Core Engine]\n"
-                "  Core --> DB[(PostgreSQL Cluster)]\n"
-                "  Core --> Cache[(Redis Cache)]\n"
-                "  Worker[Async Worker] -->|Consome Eventos| Core"
+                '  Client["Cliente / API Gateway"] --> Core["Core Engine"]\n'
+                '  Core --> DB[("PostgreSQL Cluster")]\n'
+                '  Core --> Cache[("Redis Cache")]\n'
+                '  Worker["Async Worker"] -->|Consome Eventos| Core'
             ),
         )
         return eval_res.apply_threshold(min_score)

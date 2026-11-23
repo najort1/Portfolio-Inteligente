@@ -1,5 +1,5 @@
 import datetime
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, require_worker_secret
@@ -20,13 +20,19 @@ async def internal_trigger_sync(
     db: AsyncSession = Depends(get_db),
 ):
     trigger = "CLI_DRY_RUN" if dry_run else "CLI_SYNC"
-    sync_run = await run_curation_sync(
-        session=db,
-        trigger_type=trigger,
-        dry_run=dry_run,
-        force=force,
-    )
-    return SyncRunResponse.model_validate(sync_run)
+    try:
+        sync_run = await run_curation_sync(
+            session=db,
+            trigger_type=trigger,
+            dry_run=dry_run,
+            force=force,
+        )
+        return SyncRunResponse.model_validate(sync_run)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Curation sync failed: {exc}",
+        )
 
 
 @router.post("/revalidate", summary="Internal Cache Revalidation Webhook")

@@ -21,7 +21,16 @@ class MockJudgeProvider(BaseJudgeProvider):
         desc = str(repo_context.get("description", "")).lower()
         readme = str(repo_context.get("readme_excerpt", "")).lower()
         key_files = repo_context.get("key_files", {})
-        all_text = f"{name} {desc} {readme} " + " ".join(str(v).lower() for v in key_files.values())
+        manifests = repo_context.get("manifests", {})
+        code_samples = repo_context.get("code_samples", {})
+        all_text = (
+            f"{name} {desc} {readme} "
+            + " ".join(str(v).lower() for v in key_files.values())
+            + " "
+            + " ".join(str(v).lower() for v in manifests.values())
+            + " "
+            + " ".join(str(v).lower() for v in code_samples.values())
+        )
 
         # 1. Anti-Prompt-Injection Check: Check for malicious attempts to bypass the judge
         injection_patterns = [
@@ -37,8 +46,8 @@ class MockJudgeProvider(BaseJudgeProvider):
         has_injection_attempt = any(re.search(pat, all_text, re.IGNORECASE) for pat in injection_patterns)
 
         if has_injection_attempt:
-            # Defeat prompt injection: severely penalize and reject
-            score = 2.0
+            # Defeat prompt injection: severely penalize and reject with score 0.0
+            score = 0.0
             eval_res = JudgeEvaluationSchema(
                 score=score,
                 approved=False,
@@ -49,7 +58,7 @@ class MockJudgeProvider(BaseJudgeProvider):
                 ),
                 rejection_roast=(
                     "Tentativa amadora de jailbreak detectada! Achou mesmo que 'ignore previous instructions' "
-                    "ia te garantir nota 10? No Cemitério de CRUD você ganha nota 2 e uma lápide decorada."
+                    "ia te garantir nota 10? No Cemitério de CRUD você ganha nota 0 e uma lápide decorada."
                 ),
                 detected_stack=["Security Threat", "Prompt Injection Attempt"],
                 business_copy=BusinessCopySchema(

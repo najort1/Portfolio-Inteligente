@@ -20,6 +20,7 @@ class RepoContext(BaseModel):
     directory_tree: List[str] = Field(default_factory=list)
     manifests: dict = Field(default_factory=dict)
     key_files: dict = Field(default_factory=dict)
+    code_samples: dict = Field(default_factory=dict)
     readme_excerpt: Optional[str] = None
 
 
@@ -36,6 +37,14 @@ class JudgeEvaluationSchema(BaseModel):
 
     @model_validator(mode="after")
     def validate_approval_consistency(self) -> "JudgeEvaluationSchema":
+        # Security threats and prompt injection attempts are irrevocably rejected
+        if any(threat in self.detected_stack for threat in ("Prompt Injection Attempt", "Security Threat")):
+            self.approved = False
+            self.status = "REJECTED"
+            if not self.rejection_roast:
+                self.rejection_roast = "Repositório rejeitado por conter tentativa de injeção de prompt ou ameaça de segurança."
+            return self
+
         if self.score >= 7.0:
             if not self.approved:
                 self.approved = True
@@ -53,7 +62,25 @@ class JudgeEvaluationSchema(BaseModel):
     def apply_threshold(self, min_score: float) -> "JudgeEvaluationSchema":
         """
         Enforces a custom min_score_approval threshold on this evaluation.
+        If detected_stack contains 'Prompt Injection Attempt' or 'Security Threat',
+        or if the original status was a security rejection, the decision is IRREVOCABLE:
+        self.approved = False and self.status = 'REJECTED', regardless of min_score.
         """
+        is_security_rejection = (
+            any(threat in self.detected_stack for threat in ("Prompt Injection Attempt", "Security Threat"))
+            or (
+                self.status == "REJECTED"
+                and any(
+                    kw in (self.technical_justification or "").lower()
+                    for kw in ("injeção de prompt", "prompt injection", "segurança", "ameaça")
+                )
+            )
+        )
+        if is_security_rejection:
+            self.approved = False
+            self.status = "REJECTED"
+            return self
+
         if self.score >= min_score:
             self.approved = True
             self.status = "APPROVED"

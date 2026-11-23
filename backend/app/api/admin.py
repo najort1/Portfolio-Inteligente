@@ -396,13 +396,19 @@ async def trigger_admin_sync(
     actual_dry_run = dry_run or (body.dry_run if body and body.dry_run is not None else False)
     actual_force = force or ((body.force or body.full_rescan) if body else False)
 
-    sync_run = await run_curation_sync(
-        session=db,
-        trigger_type="MANUAL_ADMIN",
-        dry_run=actual_dry_run,
-        force=actual_force,
-    )
-    return SyncRunResponse.model_validate(sync_run)
+    try:
+        sync_run = await run_curation_sync(
+            session=db,
+            trigger_type="MANUAL_ADMIN",
+            dry_run=actual_dry_run,
+            force=actual_force,
+        )
+        return SyncRunResponse.model_validate(sync_run)
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=f"Curation sync failed: {exc}",
+        )
 
 
 @router.get("/sync/runs", response_model=List[SyncRunResponse])

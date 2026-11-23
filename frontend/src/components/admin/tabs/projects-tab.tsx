@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { ProjectAdmin, ProjectStatus, ProjectUpdateInput } from "@/lib/types";
 import {
+  deleteAdminProject,
   resetAdminProjectOverrides,
   updateAdminProject,
 } from "@/lib/api-client";
@@ -12,6 +13,7 @@ import {
   Unlock,
   RotateCcw,
   Edit3,
+  Trash2,
   Check,
   X,
   AlertTriangle,
@@ -33,6 +35,7 @@ export function ProjectsTab({ projects, token, onRefresh }: ProjectsTabProps) {
   const [editingProject, setEditingProject] = useState<ProjectAdmin | null>(null);
   const [formData, setFormData] = useState<ProjectUpdateInput>({});
   const [isSaving, setIsSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const [saveSuccess, setSaveSuccess] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -83,6 +86,34 @@ export function ProjectsTab({ projects, token, onRefresh }: ProjectsTabProps) {
       onRefresh();
     } else {
       alert(`Falha ao restaurar overrides: ${res.error}`);
+    }
+  };
+
+  const handleDeleteProject = async (proj: ProjectAdmin) => {
+    const confirmed = window.confirm(
+      `Tem certeza de que deseja excluir permanentemente o projeto "${proj.title}" (${proj.slug})? Esta ação não pode ser desfeita.`
+    );
+    if (!confirmed) return;
+
+    setDeletingId(proj.id);
+    try {
+      const res = await deleteAdminProject(proj.id, token);
+      if (res.success) {
+        if (editingProject?.id === proj.id) {
+          setEditingProject(null);
+        }
+        onRefresh();
+      } else {
+        alert(`Falha ao excluir o projeto: ${res.error || "Erro desconhecido"}`);
+      }
+    } catch (err) {
+      alert(
+        `Erro inesperado ao excluir o projeto: ${
+          err instanceof Error ? err.message : String(err)
+        }`
+      );
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -280,6 +311,22 @@ export function ProjectsTab({ projects, token, onRefresh }: ProjectsTabProps) {
                       Restaurar IA
                     </button>
                   )}
+
+                  {/* Delete Project Button */}
+                  <button
+                    type="button"
+                    disabled={deletingId === proj.id}
+                    onClick={() => handleDeleteProject(proj)}
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800 text-rose-300 text-xs font-mono transition-colors disabled:opacity-50"
+                    title="Excluir projeto permanentemente"
+                  >
+                    {deletingId === proj.id ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="w-3.5 h-3.5" />
+                    )}
+                    Excluir
+                  </button>
                 </div>
               </div>
             </div>
@@ -634,22 +681,39 @@ export function ProjectsTab({ projects, token, onRefresh }: ProjectsTabProps) {
               )}
 
               {/* Action Buttons */}
-              <div className="flex items-center justify-end gap-3 pt-3 border-t border-[#1f293d]">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 border-t border-[#1f293d]">
                 <button
                   type="button"
-                  onClick={() => setEditingProject(null)}
-                  className="px-4 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white"
+                  disabled={deletingId === editingProject.id}
+                  onClick={() => handleDeleteProject(editingProject)}
+                  className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-rose-950/40 hover:bg-rose-900/60 border border-rose-800 text-rose-300 text-xs font-semibold transition-colors disabled:opacity-50"
+                  title="Excluir este projeto permanentemente"
                 >
-                  Cancelar
+                  {deletingId === editingProject.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Trash2 className="w-3.5 h-3.5" />
+                  )}
+                  Excluir Projeto
                 </button>
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="flex items-center gap-1.5 px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-md transition-colors"
-                >
-                  {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
-                  Salvar Overrides Humanos
-                </button>
+
+                <div className="flex items-center justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setEditingProject(null)}
+                    className="px-4 py-2 rounded-lg text-xs font-medium text-slate-400 hover:text-white"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={isSaving}
+                    className="flex items-center gap-1.5 px-5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-md transition-colors"
+                  >
+                    {isSaving && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    Salvar Overrides Humanos
+                  </button>
+                </div>
               </div>
             </form>
           </div>

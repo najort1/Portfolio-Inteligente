@@ -72,3 +72,7 @@ Thumbs.db
 # Charles & Proxy Captures
 *.chls
 *.chlsx
+
+# Ephemeral QA & Test Artifacts
+qa-audit/
+frontend/qa-audit/

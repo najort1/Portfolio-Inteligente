@@ -104,9 +104,9 @@ export function ContactSection({ settings }: ContactSectionProps) {
         </div>
       </Reveal>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left Column: Direct channels & Quick Copy */}
-        <div className="lg:col-span-5 space-y-6">
+        <div className="lg:col-span-5 flex flex-col justify-between h-full gap-6">
           <Reveal direction="up" delay={100}>
             <div className="rounded-2xl bg-[#0d121f] border border-[#1f293d] p-6 sm:p-7 space-y-5 shadow-xl">
               <div className="flex items-center gap-2.5 text-sky-400 pb-2 border-b border-[#1f293d]">
@@ -198,9 +198,9 @@ export function ContactSection({ settings }: ContactSectionProps) {
         </div>
 
         {/* Right Column: Direct Contact Form */}
-        <div className="lg:col-span-7">
-          <Reveal direction="up" delay={150}>
-            <div className="rounded-2xl bg-[#0d121f] border border-[#1f293d] p-6 sm:p-8 space-y-6 shadow-xl">
+        <div className="lg:col-span-7 h-full">
+          <Reveal direction="up" delay={150} className="h-full">
+            <div className="rounded-2xl bg-[#0d121f] border border-[#1f293d] p-6 sm:p-8 space-y-6 shadow-xl h-full flex flex-col justify-between">
               <div className="flex items-center gap-2.5 pb-2 border-b border-[#1f293d]">
                 <MessageSquare className="w-5 h-5 text-sky-400" />
                 <h3 className="text-base font-bold text-white tracking-tight">
@@ -208,7 +208,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                 </h3>
               </div>
 
-              <form onSubmit={handleSubmit} className="space-y-4">
+              <form onSubmit={handleSubmit} className="space-y-4 flex flex-col justify-between flex-1">
                 {/* Honeypot field (hidden from humans, traps automated spam bots) */}
                 <div className="hidden" aria-hidden="true">
                   <label htmlFor="website-field">Website</label>
@@ -253,7 +253,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                   </div>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 flex flex-col flex-1">
                   <label className="text-xs font-semibold text-slate-300 block">
                     {t("contact.message_label")}
                   </label>
@@ -263,7 +263,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
                     placeholder={t("contact.message_placeholder")}
-                    className="w-full px-3.5 py-2.5 rounded-xl bg-[#07090e] border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 transition-colors resize-none leading-relaxed"
+                    className="w-full flex-1 min-h-[96px] px-3.5 py-2.5 rounded-xl bg-[#07090e] border border-slate-800 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500 transition-colors resize-none leading-relaxed"
                   />
                 </div>
 

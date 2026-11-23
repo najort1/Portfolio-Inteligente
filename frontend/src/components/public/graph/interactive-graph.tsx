@@ -56,6 +56,7 @@ export function InteractiveGraph({
   const isDraggingCanvasRef = useRef(false);
   const draggedNodeRef = useRef<SimNode | null>(null);
   const lastMousePosRef = useRef({ x: 0, y: 0 });
+  const dragStartMousePosRef = useRef({ x: 0, y: 0 });
 
   // Simulation state
   const nodesRef = useRef<SimNode[]>([]);
@@ -391,6 +392,7 @@ export function InteractiveGraph({
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
     const { simX, simY, mouseX, mouseY } = getCanvasCoords(e);
     lastMousePosRef.current = { x: mouseX, y: mouseY };
+    dragStartMousePosRef.current = { x: mouseX, y: mouseY };
 
     // Find clicked node
     const clickedNode = nodesRef.current.find((n) => {
@@ -439,16 +441,17 @@ export function InteractiveGraph({
   };
 
   const handleMouseUp = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    const { simX, simY } = getCanvasCoords(e);
+    const { mouseX, mouseY } = getCanvasCoords(e);
 
     if (draggedNodeRef.current) {
       const n = draggedNodeRef.current;
-      // Click detected if mouse didn't drag far
-      const dx = n.x - simX;
-      const dy = n.y - simY;
-      const dist = Math.sqrt(dx * dx + dy * dy);
+      // Calculate cursor displacement on screen to distinguish drag from click
+      const dx = mouseX - dragStartMousePosRef.current.x;
+      const dy = mouseY - dragStartMousePosRef.current.y;
+      const dragDist = Math.sqrt(dx * dx + dy * dy);
 
-      if (dist < 5) {
+      // Only navigate or select tech if the user clicked without dragging (distance < 6px)
+      if (dragDist < 6) {
         if (n.group === "technology") {
           onSelectTech(selectedTech?.toLowerCase() === n.name.toLowerCase() ? null : n.name);
         } else if (n.group === "project") {
@@ -463,6 +466,12 @@ export function InteractiveGraph({
 
     draggedNodeRef.current = null;
     isDraggingCanvasRef.current = false;
+  };
+
+  const handleMouseLeave = () => {
+    draggedNodeRef.current = null;
+    isDraggingCanvasRef.current = false;
+    setHoveredNode(null);
   };
 
   // Native non-passive wheel listener on canvas to prevent page scroll leak
@@ -588,6 +597,7 @@ export function InteractiveGraph({
             onMouseDown={handleMouseDown}
             onMouseMove={handleMouseMove}
             onMouseUp={handleMouseUp}
+            onMouseLeave={handleMouseLeave}
             className="w-full h-full block"
           />
 

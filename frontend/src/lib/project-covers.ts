@@ -10,6 +10,13 @@ export interface ProjectCoverMeta {
   gradient: string;
 }
 
+export const DEFAULT_PROJECT_COVER: ProjectCoverMeta = {
+  url: "/images/default-project-cover.png",
+  alt: "Visão técnica e arquitetura de engenharia de software e sistemas de alta performance",
+  category: "Engenharia de Software & Sistemas",
+  gradient: "from-sky-950/40 via-slate-900/60 to-[#07090e]",
+};
+
 const PROJECT_COVERS_MAP: Record<string, ProjectCoverMeta> = {
   "aurora-event-engine": {
     url: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?auto=format&fit=crop&w=1200&q=80",
@@ -71,6 +78,10 @@ export function getProjectCover(
 ): ProjectCoverMeta {
   const normalizedSlug = (slug || "").toLowerCase().trim();
 
+  if (!normalizedSlug) {
+    return DEFAULT_PROJECT_COVER;
+  }
+
   // 1. Direct slug match
   if (PROJECT_COVERS_MAP[normalizedSlug]) {
     return PROJECT_COVERS_MAP[normalizedSlug];
@@ -104,10 +115,6 @@ export function getProjectCover(
     return GENERIC_FALLBACKS[0]; // Cloud / Distributed
   }
 
-  // Deterministic fallback based on slug hash
-  let hash = 0;
-  for (let i = 0; i < normalizedSlug.length; i++) {
-    hash = (hash + normalizedSlug.charCodeAt(i)) % GENERIC_FALLBACKS.length;
-  }
-  return GENERIC_FALLBACKS[hash] || GENERIC_FALLBACKS[0];
+  // 4. Fallback principal
+  return DEFAULT_PROJECT_COVER;
 }

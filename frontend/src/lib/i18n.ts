@@ -69,6 +69,13 @@ export type DictionaryKey =
   | "projects.view_repo"
   | "projects.stars"
   | "projects.forks"
+  | "cover.architecture_preview"
+  | "cover.stack_topology"
+  | "cover.single_node"
+  | "cover.diagram_alt"
+  | "cover.stack_alt"
+  | "cover.single_alt"
+  | "cover.technologies_of"
   | "project_detail.back"
   | "project_detail.not_found_title"
   | "project_detail.not_found_desc"
@@ -227,6 +234,13 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "projects.view_repo": "GitHub",
     "projects.stars": "estrelas",
     "projects.forks": "forks",
+    "cover.architecture_preview": "Preview de Arquitetura",
+    "cover.stack_topology": "Topologia de Tecnologias",
+    "cover.single_node": "Visão do Sistema",
+    "cover.diagram_alt": "Diagrama de arquitetura do projeto",
+    "cover.stack_alt": "Topologia de tecnologias do projeto",
+    "cover.single_alt": "Visão do sistema do projeto",
+    "cover.technologies_of": "Tecnologias de",
 
     "project_detail.back": "Voltar para Todos os Projetos",
     "project_detail.not_found_title": "Projeto Não Encontrado",
@@ -392,6 +406,13 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "projects.view_repo": "GitHub",
     "projects.stars": "stars",
     "projects.forks": "forks",
+    "cover.architecture_preview": "Architecture Preview",
+    "cover.stack_topology": "Technology Topology",
+    "cover.single_node": "System View",
+    "cover.diagram_alt": "Project architecture diagram",
+    "cover.stack_alt": "Project technology topology",
+    "cover.single_alt": "Project system view",
+    "cover.technologies_of": "Technologies for",
 
     "project_detail.back": "Back to All Projects",
     "project_detail.not_found_title": "Project Not Found",

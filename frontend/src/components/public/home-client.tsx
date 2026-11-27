@@ -503,6 +503,7 @@ export function HomeClient({
                           title={projectTitle}
                           aspectRatio="video"
                           priority={idx < 2}
+                          mermaidDiagram={project.mermaid_diagram}
                         />
 
                         {/* Badges Overlaid on Image */}

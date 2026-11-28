@@ -3,6 +3,7 @@ import "./globals.css";
 import { PersonaProvider } from "@/context/persona-context";
 import { LocaleProvider } from "@/context/locale-context";
 import { getPublicSiteSettings } from "@/lib/api-client";
+import { PORTFOLIO_PREVIEW } from "@/lib/portfolio-brand";
 
 /**
  * Site metadata.
@@ -12,10 +13,10 @@ import { getPublicSiteSettings } from "@/lib/api-client";
  * a profession or an author. A fresh instance therefore publishes neutral copy
  * until the portfolio owner saves their own name/title in /admin.
  */
-const SITE_BRAND = "Autonomous Portfolio";
+const SITE_BRAND = "Portfólio";
 
 const NEUTRAL_DESCRIPTION =
-  "Autonomous software engineering portfolio built with Next.js, FastAPI and Tailwind CSS.";
+  "Portfólio de desenvolvimento de software e projetos.";
 
 export async function generateMetadata(): Promise<Metadata> {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
@@ -33,7 +34,9 @@ export async function generateMetadata(): Promise<Metadata> {
   const description =
     settings?.seo_description || settings?.business_summary || NEUTRAL_DESCRIPTION;
 
-  const ogImage = settings?.seo_og_image || `${siteUrl}/icon.svg`;
+  const ogImage = settings?.seo_og_image
+    ? { url: settings.seo_og_image }
+    : PORTFOLIO_PREVIEW;
 
   return {
     metadataBase: new URL(siteUrl),
@@ -56,21 +59,14 @@ export async function generateMetadata(): Promise<Metadata> {
       url: siteUrl,
       title,
       description,
-      siteName: ownerName ? `${ownerName} Portfolio` : SITE_BRAND,
-      images: [
-        {
-          url: ogImage,
-          width: 1200,
-          height: 630,
-          alt: title,
-        },
-      ],
+      siteName: ownerName || SITE_BRAND,
+      images: [{ ...ogImage, alt: title }],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: [ogImage],
+      images: [ogImage.url],
     },
   };
 }

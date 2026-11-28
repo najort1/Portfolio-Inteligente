@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowDown, ArrowUpRight, Briefcase, Cpu, Download, Github, Linkedin, Mail } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Briefcase, Cpu, Download, Github, Linkedin, Mail, MapPin } from "lucide-react";
 import { useLocale } from "@/context/locale-context";
 import { usePersona } from "@/context/persona-context";
 import type { ProjectPublic, SiteSettings } from "@/lib/types";
@@ -20,6 +20,7 @@ export function PortfolioHero({ ownerName, settings, project }: PortfolioHeroPro
   const { t, localized, isEn } = useLocale();
   const { isBusiness, setPersona } = usePersona();
   const role = localized(settings?.owner_title, settings?.translations, "owner_title");
+  const location = localized(settings?.location, settings?.translations, "location");
   const headline = localized(
     isBusiness ? settings?.business_headline : settings?.technical_headline,
     settings?.translations,
@@ -77,7 +78,6 @@ export function PortfolioHero({ ownerName, settings, project }: PortfolioHeroPro
             <div className="mx-4 overflow-hidden rounded-md border border-slate-800 sm:mx-5">
               <ProjectCover
                 slug={project.slug}
-                primaryLanguage={project.primary_language}
                 stack={project.detected_stack}
                 title={projectTitle}
                 aspectRatio="wide"
@@ -93,12 +93,20 @@ export function PortfolioHero({ ownerName, settings, project }: PortfolioHeroPro
       </div>
 
       <div className="mt-7 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-slate-800/80 pt-4 sm:mt-9">
-        {(settings?.avatar_url || role) && (
+        {(settings?.avatar_url || role || location) && (
           <div className="flex min-w-0 items-center gap-3 text-sm text-slate-400">
             {settings?.avatar_url && (
               <Image src={settings.avatar_url} alt="" width={40} height={40} className="h-10 w-10 shrink-0 rounded-full object-cover" />
             )}
-            {role && <span className="break-words">{role}</span>}
+            <div className="min-w-0 space-y-0.5">
+              {role && <p className="break-words">{role}</p>}
+              {location && (
+                <p className="flex items-center gap-1.5 text-xs">
+                  <MapPin aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+                  {location}
+                </p>
+              )}
+            </div>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-0">

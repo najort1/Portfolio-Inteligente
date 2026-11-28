@@ -2,7 +2,6 @@ import uuid
 from typing import Any, Dict, List, Optional
 import httpx
 import pytest
-from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -124,13 +123,9 @@ async def test_curation_pipeline_locked_project_invariant(seeded_session: AsyncS
     - Only telemetry is updated.
     - Status, AI fields, and human_overrides are untouched.
     """
-    locked_slug = "aurora-event-engine"
-    stmt = select(Project).where(Project.slug == locked_slug)
-    res = await seeded_session.execute(stmt)
-    proj = res.scalar_one_or_none()
-    assert proj is not None
-
-    proj.is_locked = True
+    locked_slug = "fixture-locked-project"
+    proj = Project(slug=locked_slug, github_repo_id=10101, title="Locked project", status="APPROVED", is_locked=True, ai_score=8.5)
+    seeded_session.add(proj)
     original_score = proj.ai_score
     original_status = proj.status
     await seeded_session.commit()
@@ -366,13 +361,9 @@ async def test_ar_016_locked_project_sha_resolution_and_preservation(seeded_sess
     3. Never calls the LLM (repos_analyzed_llm == 0).
     4. Freezes all text, status, and AI fields.
     """
-    locked_slug = "aurora-event-engine"
-    stmt = select(Project).where(Project.slug == locked_slug)
-    res = await seeded_session.execute(stmt)
-    proj = res.scalar_one_or_none()
-    assert proj is not None
-
-    proj.is_locked = True
+    locked_slug = "fixture-locked-project"
+    proj = Project(slug=locked_slug, github_repo_id=10101, title="Locked project", status="APPROVED", is_locked=True, ai_score=8.5)
+    seeded_session.add(proj)
     proj.last_commit_sha = "old_real_sha_111"
     original_score = proj.ai_score
     original_status = proj.status
@@ -445,7 +436,11 @@ async def test_curation_sync_hermetic_under_test_environment(seeded_session: Asy
 
     monkeypatch.setattr(settings, "ENVIRONMENT", "test")
 
-    # Mock httpx.AsyncClient.post to raise if any network call is made
+    # Frontend cache revalidation is outside the LLM contract this test verifies.
+    monkeypatch.setattr(
+        "app.services.curator.trigger_frontend_revalidation",
+        unittest.mock.AsyncMock(return_value=True),
+    )
     mock_post = unittest.mock.AsyncMock(
         side_effect=AssertionError("Network call made to LLM gateway in test environment!")
     )

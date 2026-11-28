@@ -1,19 +1,15 @@
 import uuid
 import pytest
 from httpx import AsyncClient
-from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.security import create_access_token, generate_oauth_state
-from app.models.project import Project
-from app.models.reference import Reference
 
 
 def make_auth_headers(
     user_id: str = "100001",
     role: str = "admin",
-    username: str = "lucasvasconcelos",
+    username: str = "fixture-user",
     oauth_provider: str = "github",
 ) -> dict:
     token = create_access_token(
@@ -42,7 +38,7 @@ async def test_public_projects_isolation_and_filters(client: AsyncClient):
     resp = await client.get("/api/public/projects")
     assert resp.status_code == 200
     projects = resp.json()
-    assert len(projects) == 4
+    assert len(projects) == 5
     for p in projects:
         assert p["status"] == "APPROVED"
 
@@ -69,32 +65,30 @@ async def test_public_projects_isolation_and_filters(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_public_project_by_slug_never_leaks_rejected(client: AsyncClient):
+async def test_public_project_by_slug_never_leaks_rejected(client: AsyncClient, content_samples):
     """Proves that GET /api/public/projects/{slug} returns 404 for rejected/cemetery projects."""
-    # aurora-event-engine is approved -> 200
-    resp_ok = await client.get("/api/public/projects/aurora-event-engine")
+    resp_ok = await client.get("/api/public/projects/TooManyBots")
     assert resp_ok.status_code == 200
 
-    # super-todo-app-react is rejected -> must return 404 (not leaked on approved endpoint)
-    resp_rej = await client.get("/api/public/projects/super-todo-app-react")
+    resp_rej = await client.get("/api/public/projects/fixture-rejected-project")
     assert resp_rej.status_code == 404
 
 
 @pytest.mark.asyncio
-async def test_public_cemetery_and_graph_endpoints(client: AsyncClient):
+async def test_public_cemetery_and_graph_endpoints(client: AsyncClient, content_samples):
     """Proves cemetery aliases and interactive graph generation."""
     # 1. Cemetery endpoint and alias
     resp_cem1 = await client.get("/api/public/cemetery")
     assert resp_cem1.status_code == 200
     cemetery_list = resp_cem1.json()
-    assert len(cemetery_list) == 3
+    assert len(cemetery_list) == 1
     for c in cemetery_list:
         assert c["status"] == "REJECTED"
         assert c["rejection_roast"] is not None
 
     resp_cem2 = await client.get("/api/public/projects/cemetery")
     assert resp_cem2.status_code == 200
-    assert len(resp_cem2.json()) == 3
+    assert resp_cem2.json() == cemetery_list
 
     # 2. Graph endpoint
     resp_graph = await client.get("/api/public/graph")
@@ -107,7 +101,7 @@ async def test_public_cemetery_and_graph_endpoints(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_public_references_list_and_submission(client: AsyncClient, seeded_session: AsyncSession):
+async def test_public_references_list_and_submission(client: AsyncClient, content_samples):
     """
     Proves public references listing (only PUBLISHED) and authenticated POST submission.
     """
@@ -115,7 +109,8 @@ async def test_public_references_list_and_submission(client: AsyncClient, seeded
     resp = await client.get("/api/public/references")
     assert resp.status_code == 200
     refs = resp.json()
-    assert len(refs) == 2  # Seed has 2 published, 1 pending
+    assert len(refs) == 1
+    assert refs[0]["author_name"] == "Example reviewer"
 
     # 2. Unauthenticated POST returns 401
     resp_unauth = await client.post(
@@ -185,12 +180,13 @@ async def test_auth_oauth_and_session_routes(client: AsyncClient):
     # 6. POST /api/auth/dev-login (admin role)
     resp_dev_admin = await client.post(
         "/api/auth/dev-login",
-        json={"username": "lucasvasconcelos", "role": "admin"},
+        json={"role": "admin"},
     )
     assert resp_dev_admin.status_code == 200
     admin_token_data = resp_dev_admin.json()
     assert admin_token_data["user"]["role"] == "admin"
     assert admin_token_data["user"]["id"] == str(settings.ADMIN_GITHUB_ID)
+    assert admin_token_data["user"]["username"] == settings.GITHUB_USERNAME
 
     # 7. POST /api/auth/dev-login (guest role)
     resp_dev_guest = await client.post(
@@ -215,7 +211,7 @@ async def test_admin_authorization_enforcement(client: AsyncClient):
     resp_unauth = await client.get("/api/admin/site-settings")
     assert resp_unauth.status_code == 401
 
-    # 2. Authenticated as non-owner (ID != 100001) -> 403
+    # 2. Authenticated as non-owner -> 403
     guest_headers = make_auth_headers(user_id="99999", role="guest", oauth_provider="github")
     resp_guest = await client.get("/api/admin/site-settings", headers=guest_headers)
     assert resp_guest.status_code == 403
@@ -231,7 +227,7 @@ async def test_admin_authorization_enforcement(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_admin_projects_and_references_crud(client: AsyncClient):
+async def test_admin_projects_and_references_crud(client: AsyncClient, content_samples):
     """Proves admin endpoints for project creation, overrides update, reset, and references moderation."""
     admin_headers = make_auth_headers(
         user_id=str(settings.ADMIN_GITHUB_ID), role="admin", oauth_provider="github"

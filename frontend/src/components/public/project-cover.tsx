@@ -1,11 +1,7 @@
 "use client";
 
-import { useState, useId } from "react";
-import Image from "next/image";
-import { Layers } from "lucide-react";
+import { useId } from "react";
 import { useLocale } from "@/context/locale-context";
-import { getProjectCover, getDedicatedProjectCover } from "@/lib/project-covers";
-import type { ProjectCoverMeta } from "@/lib/project-covers";
 import {
   deriveProjectCoverDiagram,
   ProjectCoverDiagramData,
@@ -13,80 +9,11 @@ import {
 
 interface ProjectCoverProps {
   slug?: string | null;
-  primaryLanguage?: string | null;
   stack?: string[];
   title?: string;
   className?: string;
   aspectRatio?: "video" | "wide" | "hero";
-  priority?: boolean;
   mermaidDiagram?: string | null;
-}
-
-function CoverArtwork({
-  cover,
-  title,
-  priority,
-  fitDiagram,
-}: {
-  cover: ProjectCoverMeta;
-  title?: string;
-  priority: boolean;
-  fitDiagram: boolean;
-}) {
-  const [status, setStatus] = useState<"loading" | "loaded" | "error">("loading");
-  const isDiagram = cover.url.startsWith("/images/project-covers/");
-
-  return (
-    <>
-      {status !== "loaded" && (
-        <div aria-hidden="true" className={`absolute inset-0 grid place-items-center bg-gradient-to-br ${cover.gradient}`}>
-          <div className="tech-grid-pattern absolute inset-0" />
-          <svg
-            viewBox="0 0 320 116"
-            className="relative h-1/2 w-4/5 max-w-[560px] text-sky-300/70"
-          >
-            <path d="M72 58H125M195 58H221V28H248M221 58V88H248" fill="none" stroke="currentColor" strokeWidth="2" />
-            <g fill="#111b2a" stroke="currentColor" strokeWidth="1.5">
-              <rect x="12" y="39" width="60" height="38" rx="7" />
-              <rect x="125" y="36" width="70" height="44" rx="7" />
-              <rect x="248" y="12" width="60" height="32" rx="7" />
-              <rect x="248" y="72" width="60" height="32" rx="7" />
-            </g>
-            <path d="M26 58H58M262 28H294M262 88H294" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-          <Layers className="absolute left-1/2 top-1/2 h-5 w-5 -translate-x-1/2 -translate-y-1/2 text-sky-300" />
-        </div>
-      )}
-
-      {status !== "error" && (
-        <Image
-          src={cover.url}
-          alt={cover.alt || title || "Capa do projeto de engenharia"}
-          fill
-          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-          priority={priority}
-          onLoad={() => setStatus("loaded")}
-          onError={() => setStatus("error")}
-          className={`object-center transition-[opacity,transform] duration-500 motion-reduce:transition-none ${
-            isDiagram && fitDiagram ? "object-contain" : "object-cover"
-          } ${
-            status === "loading"
-              ? "opacity-0"
-              : isDiagram
-                ? "bg-[#0a1019] opacity-100"
-                : "opacity-[0.85] motion-safe:group-hover:scale-105"
-          }`}
-        />
-      )}
-
-      {!isDiagram && status === "loaded" && (
-        <>
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0d121f] via-[#0d121f]/40 to-transparent pointer-events-none" />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0d121f]/60 via-transparent to-transparent pointer-events-none" />
-        </>
-      )}
-    </>
-  );
 }
 
 function DynamicCoverDiagram({
@@ -193,18 +120,13 @@ function DynamicCoverDiagram({
 
 export function ProjectCover({
   slug,
-  primaryLanguage,
   stack = [],
   title,
   className = "",
   aspectRatio = "video",
-  priority = false,
   mermaidDiagram,
 }: ProjectCoverProps) {
   const { t } = useLocale();
-
-  // 1. Exact dedicated artwork check
-  const dedicatedCover = getDedicatedProjectCover(slug);
 
   const aspectClass =
     aspectRatio === "hero"
@@ -213,30 +135,6 @@ export function ProjectCover({
       ? "aspect-[21/9] w-full"
       : "aspect-[16/9] w-full";
 
-  if (dedicatedCover) {
-    return (
-      <div
-        className={`relative isolate overflow-hidden bg-[#0a1019] select-none ${aspectClass} ${className}`}
-      >
-        <CoverArtwork
-          key={dedicatedCover.url}
-          cover={dedicatedCover}
-          title={title}
-          priority={priority}
-          fitDiagram={aspectRatio === "hero"}
-        />
-
-        <div className="absolute top-3 left-3 z-10 pointer-events-none">
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-mono font-medium bg-[#07090e]/80 text-sky-300 backdrop-blur-md border border-sky-500/30 shadow-lg">
-            <span aria-hidden="true" className="w-1.5 h-1.5 rounded-full bg-sky-400" />
-            {dedicatedCover.category}
-          </span>
-        </div>
-      </div>
-    );
-  }
-
-  // 2. Dynamic diagram derivation for projects without dedicated artwork
   const diagramData = deriveProjectCoverDiagram({
     mermaidDiagram,
     stack,

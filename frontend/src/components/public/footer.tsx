@@ -4,14 +4,15 @@ import React from "react";
 import Link from "next/link";
 import { SiteSettings } from "@/lib/types";
 import { useLocale } from "@/context/locale-context";
+import { ownerInitials } from "@/lib/portfolio-brand";
 import {
+  Code,
   Github,
   Linkedin,
   Mail,
   ShieldAlert,
   Terminal,
   ArrowUp,
-  Cpu,
 } from "lucide-react";
 
 interface FooterProps {
@@ -20,11 +21,11 @@ interface FooterProps {
 }
 
 export function Footer({ settings, onOpenCommandPalette }: FooterProps) {
-  const { t } = useLocale();
+  const { t, localized } = useLocale();
   const currentYear = new Date().getFullYear();
   // Neutral brand instead of a fabricated person when no owner is configured.
   const ownerName = settings?.owner_name?.trim() || t("nav.brand");
-  const ownerTitle = settings?.owner_title?.trim() || null;
+  const ownerTitle = localized(settings?.owner_title, settings?.translations, "owner_title");
 
   const scrollToTop = () => {
     if (typeof window !== "undefined") {
@@ -39,15 +40,15 @@ export function Footer({ settings, onOpenCommandPalette }: FooterProps) {
           {/* Brand & Trajectory */}
           <div className="md:col-span-5 space-y-3">
             <div className="flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-xs font-mono font-bold text-white shadow-lg">
-                AE
+              <span aria-hidden="true" className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-xs font-mono font-bold text-white shadow-lg">
+                {ownerInitials(settings?.owner_name) || <Code className="h-4 w-4" />}
               </span>
               <span className="font-bold text-base text-white tracking-tight">
                 {ownerName}
               </span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
-              {ownerTitle ? `${ownerTitle} • ` : ""}{t("footer.desc")}
+              {ownerTitle || t("footer.desc")}
             </p>
           </div>
 

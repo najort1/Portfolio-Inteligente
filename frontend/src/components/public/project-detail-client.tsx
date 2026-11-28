@@ -29,11 +29,13 @@ import {
 interface ProjectDetailClientProps {
   project: ProjectPublic | null;
   references: ReferencePublic[];
+  ownerName?: string;
 }
 
 export function ProjectDetailClient({
   project,
   references: initialReferences,
+  ownerName,
 }: ProjectDetailClientProps) {
   const { isBusiness, setPersona } = usePersona();
   const { t, localized, isEn } = useLocale();
@@ -44,7 +46,7 @@ export function ProjectDetailClient({
   if (!project) {
     return (
       <div className="min-h-screen flex flex-col bg-[#07090e] text-[#f3f4f6]">
-        <Navbar />
+        <Navbar ownerName={ownerName} />
         <main className="flex-1 max-w-4xl mx-auto px-4 py-24 text-center space-y-5">
           <div className="p-5 rounded-2xl bg-[#0d121f] border border-[#1f293d] text-slate-400 w-20 h-20 mx-auto flex items-center justify-center shadow-xl">
             <Layers className="w-10 h-10 text-sky-400/60" />
@@ -104,7 +106,7 @@ export function ProjectDetailClient({
 
   return (
     <div className="min-h-screen flex flex-col bg-[#07090e] text-[#f3f4f6] tech-grid-pattern selection:bg-sky-500/30 selection:text-white">
-      <Navbar />
+      <Navbar ownerName={ownerName} />
 
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 pb-16 pt-7 sm:px-6 sm:pt-10 lg:px-8">
         <Link href="/#projects" className={`inline-flex min-h-11 items-center gap-2 rounded-sm text-sm text-slate-300 hover:text-sky-200 ${focus}`}>
@@ -224,8 +226,8 @@ export function ProjectDetailClient({
               </div>
             )}
             <div className="space-y-1 border-t border-slate-800 pt-4 text-xs leading-relaxed text-slate-400">
-              <p>{project.source === "MANUAL" ? t("projects.case_enterprise") : t("projects.open_source")}</p>
-              {project.ai_score != null && <p>{t("project_detail.score_ai")} {project.ai_score.toFixed(1)}/10</p>}
+              <p>{t(project.github_repo_url ? "projects.github_project" : "projects.case_study")}</p>
+              {project.source === "GITHUB_AI" && !project.is_locked && project.ai_score != null && <p>{t("project_detail.score_ai")} {project.ai_score.toFixed(1)}/10</p>}
               {project.last_commit_sha && <p>{t("project_detail.commit")} <code>{project.last_commit_sha.slice(0, 7)}</code></p>}
             </div>
           </aside>

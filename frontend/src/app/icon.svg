@@ -11,5 +11,5 @@
   </defs>
   <rect width="32" height="32" rx="7" fill="url(#bg)" stroke="#1f293d" stroke-width="1.5"/>
   <circle cx="26" cy="6" r="2" fill="#34d399"/>
-  <text x="16" y="21" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="900" fill="url(#textGrad)" text-anchor="middle" letter-spacing="-0.5">AE</text>
+  <path d="m12 12-4 4 4 4m8-8 4 4-4 4" fill="none" stroke="url(#textGrad)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
 </svg>

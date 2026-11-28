@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from typing import AsyncGenerator, Optional
 from fastapi import Depends, FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy import select, text
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.admin import router as admin_router
@@ -15,7 +15,6 @@ from app.api.public import router as public_router
 from app.config import settings
 from app.db.base import Base
 from app.db.session import async_session_factory, engine
-from app.models.site_settings import SiteSettings
 from app.schemas.health import HealthResponse
 from app.services.seed import seed_database
 from app.worker import setup_scheduler, shutdown_scheduler
@@ -23,7 +22,7 @@ import app.models  # noqa: F401
 
 logger = logging.getLogger(__name__)
 
-# Explicit allow-list of environments where the demo dataset may be auto-seeded.
+# Explicit allow-list of environments where portfolio content may auto-initialize.
 # Anything else (including production, staging and an unset/empty value) fails closed
 # and starts from an empty database that only the verified owner can onboard.
 DEMO_SEED_ENVIRONMENTS = frozenset({"development", "dev", "test", "testing"})
@@ -41,16 +40,11 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-    # 2. Auto-seed the demo dataset only in explicit dev/test environments.
-    #    In production a fresh database stays empty: no sample projects, references
-    #    or owner identity are fabricated, and /api/public/site-settings keeps
-    #    returning 404 until the verified owner completes onboarding.
+    # 2. Initialize portfolio content automatically only in dev/test environments.
+    #    Production still requires explicit owner onboarding or initialization.
     if demo_seed_allowed():
         async with async_session_factory() as session:
-            stmt = select(SiteSettings).where(SiteSettings.id == 1)
-            res = await session.execute(stmt)
-            if not res.scalar_one_or_none():
-                await seed_database(session)
+            await seed_database(session)
     else:
         logger.info(
             "Demo auto-seed disabled for ENVIRONMENT=%r; database starts empty until owner onboarding.",

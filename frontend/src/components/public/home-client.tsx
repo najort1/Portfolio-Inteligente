@@ -203,7 +203,7 @@ export function HomeClient({
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {filteredProjects.map((project, idx) => {
+                {filteredProjects.map((project) => {
                   const projectTitle =
                     localized(project.title, project.translations, "title") ||
                     project.title;
@@ -219,9 +219,8 @@ export function HomeClient({
                     ? enT.architecture_summary
                     : project.technical_copy?.architecture_summary || project.technical_copy?.trade_offs;
 
-                  const displayCopy = isBusiness
-                    ? pitch || techSummary || "Solução de engenharia de alta performance e disponibilidade."
-                    : techSummary || pitch || "Arquitetura concorrente, desacoplada e resiliente.";
+                  const displayCopy = isBusiness ? pitch || techSummary : techSummary || pitch;
+                  const hasGitHubRepo = Boolean(project.github_repo_url);
 
                   return (
                     <article
@@ -232,11 +231,9 @@ export function HomeClient({
                       <Link href={`/projects/${project.slug}`} className="block relative">
                         <ProjectCover
                           slug={project.slug}
-                          primaryLanguage={project.primary_language}
                           stack={project.detected_stack}
                           title={projectTitle}
                           aspectRatio="video"
-                          priority={idx < 2}
                           mermaidDiagram={project.mermaid_diagram}
                         />
 
@@ -244,17 +241,15 @@ export function HomeClient({
                         <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 z-10 pointer-events-none">
                           <span
                             className={`text-[10px] font-mono px-2.5 py-0.5 rounded-md font-bold uppercase tracking-wider backdrop-blur-md shadow-md ${
-                              project.source === "MANUAL"
-                                ? "bg-amber-950/80 text-amber-300 border border-amber-700/60"
-                                : "bg-sky-950/80 text-sky-300 border border-sky-700/60"
+                              hasGitHubRepo
+                                ? "bg-sky-950/80 text-sky-300 border border-sky-700/60"
+                                : "bg-amber-950/80 text-amber-300 border border-amber-700/60"
                             }`}
                           >
-                            {project.source === "MANUAL"
-                              ? t("projects.case_enterprise")
-                              : t("projects.open_source")}
+                            {t(hasGitHubRepo ? "projects.github_project" : "projects.case_study")}
                           </span>
 
-                          {project.ai_score !== null && project.ai_score !== undefined && (
+                          {project.source === "GITHUB_AI" && !project.is_locked && project.ai_score != null && (
                             <span className="text-[11px] font-mono font-bold text-emerald-300 bg-emerald-950/85 backdrop-blur-md border border-emerald-700/60 px-2.5 py-0.5 rounded-md flex items-center gap-1 shadow-md">
                               <Sparkles className="w-3 h-3 text-emerald-400" />
                               {t("projects.score_prefix")} {project.ai_score.toFixed(1)}/10

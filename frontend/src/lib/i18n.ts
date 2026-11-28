@@ -38,29 +38,16 @@ export type DictionaryKey =
   | "hero.cta_cv"
   | "hero.cta_contact"
   | "hero.online_status"
-  | "hero.specs_location_label"
-  | "hero.specs_location_value"
-  | "hero.specs_stack_label"
-  | "hero.specs_stack_value"
-  | "hero.specs_arch_label"
-  | "hero.specs_arch_value"
   | "about.section_tag"
   | "about.title_default"
-  | "about.body_default"
   | "about.trajectory_title"
-  | "about.trajectory_desc"
   | "about.pillars_title"
-  | "about.pillar_1_title"
-  | "about.pillar_1_desc"
-  | "about.pillar_2_title"
-  | "about.pillar_2_desc"
-  | "about.pillar_3_title"
-  | "about.pillar_3_desc"
   | "about.challenges_title"
-  | "about.challenges_desc"
   | "stack.section_tag"
   | "stack.title"
   | "stack.subtitle"
+  | "stack.technologies"
+  | "stack.empty"
   | "stack.backend"
   | "stack.frontend"
   | "stack.data"
@@ -74,8 +61,8 @@ export type DictionaryKey =
   | "projects.empty_title"
   | "projects.empty_desc"
   | "projects.empty_btn"
-  | "projects.case_enterprise"
-  | "projects.open_source"
+  | "projects.case_study"
+  | "projects.github_project"
   | "projects.score_prefix"
   | "projects.view_details"
   | "projects.view_demo"
@@ -93,8 +80,6 @@ export type DictionaryKey =
   | "project_detail.not_found_title"
   | "project_detail.not_found_desc"
   | "project_detail.not_found_btn"
-  | "project_detail.case_enterprise"
-  | "project_detail.open_source"
   | "project_detail.status"
   | "project_detail.score_ai"
   | "project_detail.github_repo"
@@ -171,7 +156,7 @@ export type DictionaryKey =
 
 export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
   pt: {
-    "hero.portfolio_label": "Portfólio de engenharia",
+    "hero.portfolio_label": "Portfólio de desenvolvimento",
     "hero.business_intro": "Projetos de software e os problemas que eles resolvem.",
     "hero.technical_intro": "Arquitetura de software e as decisões por trás dos projetos.",
     "hero.project_preview": "Projeto em destaque",
@@ -185,7 +170,7 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "project_detail.evidence": "Evidências e links",
     "project_detail.empty_story": "Este projeto ainda não tem um estudo de caso detalhado.",
 
-    "nav.brand": "Portfólio Autônomo",
+    "nav.brand": "Portfólio",
     "nav.home": "Início",
     "nav.projects": "Projetos",
     "nav.about": "Sobre",
@@ -211,50 +196,34 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "hero.cta_cv": "Baixar CV",
     "hero.cta_contact": "Contato",
     "hero.online_status": "ENGENHARIA DISPONÍVEL",
-    "hero.specs_location_label": "Localização:",
-    "hero.specs_location_value": "São Paulo, BR (UTC-3)",
-    "hero.specs_stack_label": "Core Stack:",
-    "hero.specs_stack_value": "Go • Python • TS • Rust",
-    "hero.specs_arch_label": "Arquitetura:",
-    "hero.specs_arch_value": "Distribuída • Resiliente",
 
     "about.section_tag": "// 02. TRAJETORIA_E_FILOSOFIA",
-    "about.title_default": "Engenharia de Software Orientada a Resiliência e Impacto",
-    "about.body_default":
-      "Atuo na concepção e evolução de sistemas distribuídos de alta vazão, combinando rigor arquitetural, observabilidade profunda e alinhamento estratégico com o negócio. Especialista em decomposição de monólitos legados, pipelines orientados a eventos e design de microsserviços autônomos com tolerância a falhas comprovada.",
-    "about.trajectory_title": "Trajetória Profissional",
-    "about.trajectory_desc":
-      "Mais de uma década construindo plataformas que processam milhões de transações diárias com garantias de latência p99 < 15ms e alta disponibilidade contínua.",
-    "about.pillars_title": "Pilares de Atuação",
-    "about.pillar_1_title": "Sistemas Distribuídos & Event-Driven",
-    "about.pillar_1_desc": "Arquiteturas com Apache Kafka, RabbitMQ e streaming out-of-order com garantias de idempotência estrita.",
-    "about.pillar_2_title": "Design Orientado ao Domínio (DDD)",
-    "about.pillar_2_desc": "Fronteiras de contexto bem definidas, isolamento transacional e desacoplamento que viabilizam evolução ágil.",
-    "about.pillar_3_title": "Resiliência & Zero-Downtime",
-    "about.pillar_3_desc": "Padrões Circuit Breaker, Retries exponenciais, Dead Letter Queues e migrações de banco sem interrupção.",
-    "about.challenges_title": "Desafios Buscados",
-    "about.challenges_desc":
-      "Liderança técnica e arquitetura de soluções em produtos de escala crítica, migrações estratégicas para cloud nativa e engenharia autônoma assistida por IA.",
+    "about.title_default": "Sobre",
+    "about.trajectory_title": "Experiência e formação",
+    "about.pillars_title": "Áreas de atuação",
+    "about.challenges_title": "Interesses profissionais",
 
     "stack.section_tag": "// 03. MAPA_DE_COMPETENCIAS_POR_DOMINIO",
-    "stack.title": "Stack Tecnológica & Especialidades",
-    "stack.subtitle": "Domínios de maestria técnica organizados por responsabilidade de engenharia.",
+    "stack.title": "Tecnologias",
+    "stack.subtitle": "Linguagens, frameworks e ferramentas que uso nos projetos.",
+    "stack.technologies": "tecnologias",
+    "stack.empty": "Nenhuma tecnologia cadastrada.",
     "stack.backend": "Backend & Concorrência",
     "stack.frontend": "Frontend & Interfaces",
     "stack.data": "Dados & Mensageria",
     "stack.infra_security": "Infraestrutura & Cloud",
 
     "projects.section_tag": "// 04. PROJETOS_DE_ENGENHARIA_E_CASES",
-    "projects.title": "Projetos Aprovados em Destaque",
-    "projects.subtitle": "Avaliados rigorosamente pelo Juiz de Arquitetura Autônomo com nota de aprovação ≥ 7.0/10.",
+    "projects.title": "Projetos em destaque",
+    "projects.subtitle": "Conheça os projetos e as decisões técnicas por trás de cada um.",
     "projects.filter_active": "Filtro ativo:",
     "projects.clear_filter": "Limpar filtro",
     "projects.cemetery_link": "Cemitério de CRUD →",
     "projects.empty_title": "Nenhum projeto encontrado",
     "projects.empty_desc": "Nenhum projeto corresponde ao filtro de tecnologia selecionado.",
     "projects.empty_btn": "Limpar Filtro de Tecnologia",
-    "projects.case_enterprise": "CASE ENTERPRISE",
-    "projects.open_source": "OPEN SOURCE",
+    "projects.case_study": "Estudo de caso",
+    "projects.github_project": "Projeto no GitHub",
     "projects.score_prefix": "Score",
     "projects.view_details": "Ver Arquitetura",
     "projects.view_demo": "Live Demo",
@@ -273,8 +242,6 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "project_detail.not_found_title": "Projeto Não Encontrado",
     "project_detail.not_found_desc": "O projeto solicitado não foi localizado no catálogo ou ainda não foi aprovado pelo Juiz de Arquitetura.",
     "project_detail.not_found_btn": "Voltar para o Portfólio",
-    "project_detail.case_enterprise": "CASE ENTERPRISE (NDA/MANUAL)",
-    "project_detail.open_source": "OPEN SOURCE (GITHUB_AI)",
     "project_detail.status": "Status:",
     "project_detail.score_ai": "Score Juiz IA:",
     "project_detail.github_repo": "Repositório GitHub",
@@ -305,8 +272,8 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "project_detail.first_ref_cta": "Seja o primeiro a deixar um depoimento →",
 
     "contact.section_tag": "// 05. CANAIS_DE_COMUNICACAO",
-    "contact.title": "Vamos Conversar sobre Engenharia & Oportunidades",
-    "contact.subtitle": "Disponível para posições sênior/staff, consultoria de arquitetura e projetos de alto impacto.",
+    "contact.title": "Contato",
+    "contact.subtitle": "Entre em contato por um dos canais abaixo ou envie uma mensagem pelo formulário.",
     "contact.direct_email_label": "E-mail Direto",
     "contact.copy_email_btn": "Copiar E-mail",
     "contact.email_copied": "E-mail Copiado!",
@@ -345,7 +312,7 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
 
     "references.section_tag": "// 07. RECOMENDACOES_AUDITADAS",
     "references.title": "Recomendações & Depoimentos Técnicos",
-    "references.subtitle": "Depoimentos auditados de engenheiros, tech leads e gestores autenticados via OAuth.",
+    "references.subtitle": "Depoimentos de pessoas que trabalharam comigo ou acompanharam meus projetos.",
     "references.leave_btn": "Deixar Recomendação",
     "references.empty_title": "Nenhum depoimento publicado ainda",
     "references.empty_desc": "Autentique-se com sua conta GitHub ou LinkedIn para registrar a primeira recomendação técnica.",
@@ -353,11 +320,11 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "references.verified": "Verificado",
 
     "footer.rights": "Todos os direitos reservados.",
-    "footer.desc": "Portfólio de Engenharia de Software Autônomo construído com Next.js 15, FastAPI e Tailwind CSS.",
+    "footer.desc": "Portfólio de desenvolvimento de software.",
   },
 
   en: {
-    "hero.portfolio_label": "Engineering portfolio",
+    "hero.portfolio_label": "Software development portfolio",
     "hero.business_intro": "Software projects and the problems they solve.",
     "hero.technical_intro": "Software architecture and the decisions behind each project.",
     "hero.project_preview": "Featured project",
@@ -371,7 +338,7 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "project_detail.evidence": "Evidence and links",
     "project_detail.empty_story": "A detailed case study is not available for this project yet.",
 
-    "nav.brand": "Autonomous Portfolio",
+    "nav.brand": "Portfolio",
     "nav.home": "Home",
     "nav.projects": "Projects",
     "nav.about": "About",
@@ -397,50 +364,34 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "hero.cta_cv": "Download CV",
     "hero.cta_contact": "Contact",
     "hero.online_status": "ENGINEERING AVAILABLE",
-    "hero.specs_location_label": "Location:",
-    "hero.specs_location_value": "São Paulo, Brazil (UTC-3)",
-    "hero.specs_stack_label": "Core Stack:",
-    "hero.specs_stack_value": "Go • Python • TS • Rust",
-    "hero.specs_arch_label": "Architecture:",
-    "hero.specs_arch_value": "Distributed • Resilient",
 
     "about.section_tag": "// 02. TRAJECTORY_AND_PHILOSOPHY",
-    "about.title_default": "Software Engineering Driven by Resilience and Real Impact",
-    "about.body_default":
-      "Designing and scaling distributed systems of high throughput, pairing rigorous architectural patterns, deep observability, and tight domain-driven alignment. Specialized in legacy monolith decomposition, event-driven streaming pipelines, and fault-tolerant microservices.",
-    "about.trajectory_title": "Professional Trajectory",
-    "about.trajectory_desc":
-      "Over a decade architecting and deploying systems processing millions of daily operations with p99 latency guarantees < 15ms and uninterrupted uptime.",
-    "about.pillars_title": "Engineering Pillars",
-    "about.pillar_1_title": "Distributed & Event-Driven Systems",
-    "about.pillar_1_desc": "Architectures with Apache Kafka, RabbitMQ, and out-of-order streaming with strict idempotency semantics.",
-    "about.pillar_2_title": "Domain-Driven Design (DDD)",
-    "about.pillar_2_desc": "Rigorous bounded contexts, transactional isolation, and decoupling that empower agile delivery without architectural drift.",
-    "about.pillar_3_title": "Resilience & Zero-Downtime",
-    "about.pillar_3_desc": "Circuit Breakers, exponential backoff retries, Dead Letter Queues, and zero-downtime database schema migrations.",
-    "about.challenges_title": "Target Challenges",
-    "about.challenges_desc":
-      "Staff/Principal technical leadership, cloud-native modernization of mission-critical systems, and autonomous engineering powered by verified AI.",
+    "about.title_default": "About",
+    "about.trajectory_title": "Experience and education",
+    "about.pillars_title": "Areas of focus",
+    "about.challenges_title": "Professional interests",
 
     "stack.section_tag": "// 03. COMPETENCY_MAP_BY_DOMAIN",
-    "stack.title": "Technology Stack & Core Competencies",
-    "stack.subtitle": "Technical mastery domains grouped strictly by engineering responsibility.",
+    "stack.title": "Technology stack",
+    "stack.subtitle": "Languages, frameworks, and tools I use in my projects.",
+    "stack.technologies": "technologies",
+    "stack.empty": "No technologies listed yet.",
     "stack.backend": "Backend & Concurrency",
     "stack.frontend": "Frontend & Interfaces",
     "stack.data": "Data & Messaging",
     "stack.infra_security": "Infrastructure & Cloud",
 
     "projects.section_tag": "// 04. ENGINEERING_PROJECTS_AND_CASES",
-    "projects.title": "Featured & Approved Projects",
-    "projects.subtitle": "Strictly audited by the Autonomous AI Architecture Judge with approval score ≥ 7.0/10.",
+    "projects.title": "Featured projects",
+    "projects.subtitle": "Explore the projects and the technical decisions behind them.",
     "projects.filter_active": "Active filter:",
     "projects.clear_filter": "Clear filter",
     "projects.cemetery_link": "CRUD Cemetery →",
     "projects.empty_title": "No projects found",
     "projects.empty_desc": "No project matches the selected technology filter.",
     "projects.empty_btn": "Clear Tech Filter",
-    "projects.case_enterprise": "ENTERPRISE CASE",
-    "projects.open_source": "OPEN SOURCE",
+    "projects.case_study": "Case study",
+    "projects.github_project": "GitHub project",
     "projects.score_prefix": "Score",
     "projects.view_details": "View Architecture",
     "projects.view_demo": "Live Demo",
@@ -459,8 +410,6 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "project_detail.not_found_title": "Project Not Found",
     "project_detail.not_found_desc": "The requested project could not be found in the catalog or has not yet been approved by the Architecture Judge.",
     "project_detail.not_found_btn": "Return to Portfolio",
-    "project_detail.case_enterprise": "ENTERPRISE CASE (NDA/MANUAL)",
-    "project_detail.open_source": "OPEN SOURCE (GITHUB_AI)",
     "project_detail.status": "Status:",
     "project_detail.score_ai": "AI Judge Score:",
     "project_detail.github_repo": "GitHub Repository",
@@ -491,8 +440,8 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "project_detail.first_ref_cta": "Be the first to leave a testimonial →",
 
     "contact.section_tag": "// 05. DIRECT_COMMUNICATION_CHANNELS",
-    "contact.title": "Let's Discuss Engineering & Opportunities",
-    "contact.subtitle": "Available for Staff/Principal engineering roles, architectural advisory, and high-impact systems.",
+    "contact.title": "Contact",
+    "contact.subtitle": "Get in touch through one of the links below or send a message using the form.",
     "contact.direct_email_label": "Direct Email",
     "contact.copy_email_btn": "Copy Email",
     "contact.email_copied": "Email Copied!",
@@ -531,7 +480,7 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
 
     "references.section_tag": "// 07. AUDITED_TESTIMONIALS",
     "references.title": "Technical Recommendations & Testimonials",
-    "references.subtitle": "Audited evaluations from peers, technical leads, and engineering managers verified via OAuth.",
+    "references.subtitle": "Recommendations from people who worked with me or followed my projects.",
     "references.leave_btn": "Leave Recommendation",
     "references.empty_title": "No recommendations published yet",
     "references.empty_desc": "Authenticate with your GitHub or LinkedIn account to submit the first technical review.",
@@ -539,12 +488,12 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
     "references.verified": "Verified",
 
     "footer.rights": "All rights reserved.",
-    "footer.desc": "Autonomous Software Engineering Portfolio built with Next.js 15, FastAPI, and Tailwind CSS.",
+    "footer.desc": "Software development portfolio.",
   },
 };
 
 /**
- * Returns localized text from translations object if locale is 'en', otherwise returns base string.
+ * Returns localized text when provided, falling back to the base field.
  */
 export function localized(
   base: string | null | undefined,
@@ -552,11 +501,10 @@ export function localized(
   field: string,
   currentLocale: LocaleMode = "pt"
 ): string {
-  if (currentLocale === "en" && translations?.en?.[field]) {
-    const val = translations.en[field];
-    if (typeof val === "string" && val.trim().length > 0) {
-      return val;
-    }
+  if (currentLocale === "pt" && base) return base;
+  const val = translations?.[currentLocale]?.[field];
+  if (typeof val === "string" && val.trim().length > 0) {
+    return val;
   }
   return base || "";
 }

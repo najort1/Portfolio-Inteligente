@@ -29,8 +29,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://portfolio:portfolio_password@postgres:5432/portfolio_db
       DATABASE_URL_SYNC: postgresql://portfolio:portfolio_password@postgres:5432/portfolio_db
       ADMIN_TOKEN: ${ADMIN_TOKEN:-dev-admin-secret-token}
-      ADMIN_GITHUB_ID: ${ADMIN_GITHUB_ID:-100001}
-      GITHUB_USERNAME: ${GITHUB_USERNAME:-octocat}
+      ADMIN_GITHUB_ID: ${ADMIN_GITHUB_ID:-0}
+      GITHUB_USERNAME: ${GITHUB_USERNAME:-najort1}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-jwt-secret-key-change-in-prod}
       WORKER_SECRET: ${WORKER_SECRET:-dev-worker-secret-key}

@@ -4,8 +4,10 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { usePersona } from "@/context/persona-context";
 import { useLocale } from "@/context/locale-context";
+import { ownerInitials } from "@/lib/portfolio-brand";
 import {
   Briefcase,
+  Code,
   Cpu,
   Terminal,
   Menu,
@@ -22,6 +24,7 @@ export function Navbar({ ownerName, onOpenCommandPalette }: NavbarProps) {
   const { setPersona, isBusiness } = usePersona();
   const { t, setLocale, isPt, isEn } = useLocale();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const brandName = ownerName?.trim() || t("nav.brand");
 
   const triggerPalette = () => {
     if (onOpenCommandPalette) {
@@ -35,22 +38,23 @@ export function Navbar({ ownerName, onOpenCommandPalette }: NavbarProps) {
     <header className="sticky top-0 z-40 w-full backdrop-blur-xl bg-[#07090e]/85 border-b border-[#1f293d] transition-colors duration-200">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
         {/* Brand / Logo */}
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           <Link
             href="/"
-            className="flex items-center gap-2.5 group font-semibold text-white tracking-tight"
+            aria-label={brandName}
+            className="flex min-w-0 items-center gap-2.5 group font-semibold text-white tracking-tight"
           >
-            <span className="w-8 h-8 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-xs font-mono font-bold text-white shadow-lg shadow-sky-500/20 group-hover:scale-105 transition-transform">
-              AE
+            <span aria-hidden="true" className="w-8 h-8 shrink-0 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center text-xs font-mono font-bold text-white shadow-lg shadow-sky-500/20 group-hover:scale-105 transition-transform">
+              {ownerInitials(ownerName) || <Code className="h-4 w-4" />}
             </span>
-            <span className="hidden sm:inline font-mono text-sm text-slate-200 group-hover:text-white transition-colors">
-              {ownerName || t("nav.brand")}
+            <span className="hidden truncate sm:inline font-mono text-sm text-slate-200 group-hover:text-white transition-colors">
+              {brandName}
             </span>
           </Link>
         </div>
 
         {/* Center / Right controls */}
-        <div className="flex items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           {/* Primary Anchor Navigation (Enxuto) */}
           <nav className="hidden lg:flex items-center gap-5 text-xs font-mono font-medium text-slate-300 pr-2">
             <Link

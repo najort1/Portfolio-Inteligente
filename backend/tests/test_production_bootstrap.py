@@ -205,12 +205,12 @@ async def test_production_lifespan_never_seeds_demo_data(
 async def test_development_lifespan_still_seeds_demo_data(
     disposable_engine, disposable_factory, monkeypatch, environment
 ):
-    """Explicit dev/test environments keep the previous automatic demo seed behaviour."""
+    """Explicit dev/test environments initialize the portfolio's example content."""
     await _run_lifespan(disposable_engine, disposable_factory, environment, monkeypatch)
 
     assert await _count_rows(disposable_factory, SiteSettings) == 1
-    assert await _count_rows(disposable_factory, Project) == 7
-    assert await _count_rows(disposable_factory, Reference) == 3
+    assert await _count_rows(disposable_factory, Project) == 5
+    assert await _count_rows(disposable_factory, Reference) == 0
 
     async with disposable_factory() as session:
         row = await session.get(SiteSettings, SITE_SETTINGS_ID)

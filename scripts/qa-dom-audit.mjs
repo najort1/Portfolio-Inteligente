@@ -4,7 +4,7 @@ const html = fs.readFileSync("scripts/rendered-home.html", "utf-8");
 
 console.log("=== DOM AUDIT OF SERVER-RENDERED HOMEPAGE ===");
 
-// 1. Generic covers absent
+// 1. Legacy project covers absent
 const oldImages = [
   "photo-1486406146926-c627a92ad1ab",
   "photo-1618005182384-a83a8bd57fbe",
@@ -13,6 +13,10 @@ const oldImages = [
   "photo-1451187580459-43490279c0fa",
   "photo-1518770660439-4636190af475",
   "photo-1677442136019-21780efad99a",
+  "photo-1551288049-bebda4e38f71",
+  "/images/project-covers/bank-migration.png",
+  "/images/project-covers/event-pipeline.png",
+  "/images/project-covers/policy-mesh.png",
 ];
 
 for (const id of oldImages) {
@@ -21,14 +25,7 @@ for (const id of oldImages) {
     process.exit(1);
   }
 }
-console.log("[PASS] No old generic images present in rendered HTML");
-
-// 2. Pulse metric stream present
-if (html.includes("photo-1551288049-bebda4e38f71")) {
-  console.log("[PASS] pulse-metric-stream dark dashboard image found in rendered HTML");
-} else {
-  console.log("[INFO] pulse-metric-stream image url might be populated on client-side or encoded");
-}
+console.log("[PASS] No legacy project covers present in rendered HTML");
 
 // 3. Eyebrows absent
 const eyebrowPhrases = [

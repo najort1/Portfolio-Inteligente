@@ -47,6 +47,9 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
   };
 
   const effectiveLocale: LocaleMode = mounted ? locale : "pt";
+  useEffect(() => {
+    document.documentElement.lang = effectiveLocale === "pt" ? "pt-BR" : "en";
+  }, [effectiveLocale]);
 
   const t = (key: DictionaryKey): string => {
     const dict = DICTIONARY[effectiveLocale] || DICTIONARY.pt;

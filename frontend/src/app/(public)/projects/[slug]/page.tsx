@@ -1,7 +1,7 @@
 import React from "react";
 import type { Metadata } from "next";
-import { getPublicProjectBySlug, getPublicReferences } from "@/lib/api-client";
-import { getProjectCover } from "@/lib/project-covers";
+import { getPublicProjectBySlug, getPublicReferences, getPublicSiteSettings } from "@/lib/api-client";
+import { PORTFOLIO_PREVIEW } from "@/lib/portfolio-brand";
 import { ProjectDetailClient } from "@/components/public/project-detail-client";
 
 export const dynamic = "force-dynamic";
@@ -17,19 +17,18 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
   if (!project) {
     return {
       title: "Projeto Não Encontrado",
-      description: "Projeto de engenharia de software autônomo.",
+      description: "Projeto de desenvolvimento de software.",
     };
   }
 
-  const cover = getProjectCover(project.slug, project.primary_language, project.detected_stack);
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
-  const title = `${project.title} | Arquitetura de Software`;
+  const title = project.title;
   const description =
     project.business_copy?.pitch ||
     project.technical_copy?.architecture_summary ||
     project.business_copy?.problem_solved ||
-    "Case study de arquitetura distribuída e engenharia de software de alta performance.";
+    "Estudo de caso de desenvolvimento de software.";
 
   return {
     title,
@@ -39,20 +38,13 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
       description,
       type: "article",
       url: `${siteUrl}/projects/${project.slug}`,
-      images: [
-        {
-          url: cover.url,
-          width: 1200,
-          height: 630,
-          alt: project.title,
-        },
-      ],
+      images: [{ ...PORTFOLIO_PREVIEW, alt: project.title }],
     },
     twitter: {
       card: "summary_large_image",
       title,
       description,
-      images: [cover.url],
+      images: [PORTFOLIO_PREVIEW.url],
     },
   };
 }
@@ -60,10 +52,10 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
 export default async function ProjectPage({ params }: ProjectPageProps) {
   const { slug } = await params;
 
-  const project = await getPublicProjectBySlug(slug);
+  const [project, settings] = await Promise.all([getPublicProjectBySlug(slug), getPublicSiteSettings()]);
   const references = project?.id
     ? await getPublicReferences(project.id)
     : [];
 
-  return <ProjectDetailClient project={project} references={references} />;
+  return <ProjectDetailClient project={project} references={references} ownerName={settings?.owner_name} />;
 }

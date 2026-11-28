@@ -1,10 +1,13 @@
 from pathlib import Path
 import pytest
 from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.core.security import create_access_token
-from app.services.cv_generator import generate_all_cvs
+from app.models.project import Project
+from app.services.cv_generator import PUBLIC_CV, generate_all_cvs
 
 
 @pytest.mark.asyncio
@@ -18,7 +21,7 @@ async def test_public_site_settings_exposes_polish_and_i18n_fields(client: Async
     assert "about_body" in data
     assert "location" in data
     assert "cv_url" in data
-    assert data["cv_url"] == "/cv/lucas-vasconcelos-cv-pt.pdf"
+    assert data["cv_url"] == "/cv/eduardo-oliveira-da-silva-cv.pdf"
     assert "stack_groups" in data
     assert isinstance(data["stack_groups"], list)
     assert len(data["stack_groups"]) >= 3
@@ -28,8 +31,13 @@ async def test_public_site_settings_exposes_polish_and_i18n_fields(client: Async
 
 
 @pytest.mark.asyncio
-async def test_public_projects_exposes_case_study_fields(client: AsyncClient):
+async def test_public_projects_exposes_case_study_fields(client: AsyncClient, seeded_session: AsyncSession):
     """Proves that approved public projects include outcome_metrics, demo_url, and translations."""
+    project = await seeded_session.scalar(select(Project).where(Project.slug == "TooManyBots"))
+    metrics = [{"label": "Fixture label", "value": "Fixture value"}]
+    project.outcome_metrics = metrics
+    await seeded_session.commit()
+
     resp = await client.get("/api/public/projects")
     assert resp.status_code == 200
     projects = resp.json()
@@ -41,11 +49,9 @@ async def test_public_projects_exposes_case_study_fields(client: AsyncClient):
         assert "translations" in p
         assert "demo_url" in p
 
-    mig = next((p for p in projects if p["slug"] == "legacy-bank-core-migration"), None)
-    assert mig is not None
-    assert len(mig["outcome_metrics"]) > 0
-    assert "en" in mig["translations"]
-    assert "title" in mig["translations"]["en"]
+    case = next(p for p in projects if p["slug"] == "TooManyBots")
+    assert case["outcome_metrics"] == metrics
+    assert "title" in case["translations"]["en"]
 
 
 @pytest.mark.asyncio
@@ -54,7 +60,7 @@ async def test_contact_form_genuine_submission_persists_new_message(client: Asyn
     payload = {
         "name": "Mariana Tech Lead",
         "email": "mariana@tech.com",
-        "message": "Olá Lucas, vimos seu case de Stranglers e queremos convidá-lo para liderar nossa arquitetura.",
+        "message": "Olá Eduardo, queremos conversar sobre uma colaboração em desenvolvimento web.",
     }
     resp = await client.post("/api/public/contact", json=payload)
     assert resp.status_code == 201
@@ -70,7 +76,7 @@ async def test_contact_form_honeypot_silently_returns_200_without_persisting(cli
     admin_token = create_access_token({
         "sub": str(settings.ADMIN_GITHUB_ID),
         "id": str(settings.ADMIN_GITHUB_ID),
-        "username": "lucasvasconcelos",
+        "username": "fixture-owner",
         "role": "admin",
         "oauth_provider": "github",
         "oauth_user_id": str(settings.ADMIN_GITHUB_ID),
@@ -213,7 +219,7 @@ async def test_admin_contact_messages_requires_admin_and_lifecycle(client: Async
     admin_token = create_access_token({
         "sub": str(settings.ADMIN_GITHUB_ID),
         "id": str(settings.ADMIN_GITHUB_ID),
-        "username": "lucasvasconcelos",
+        "username": "fixture-owner",
         "role": "admin",
         "oauth_provider": "github",
         "oauth_user_id": str(settings.ADMIN_GITHUB_ID),
@@ -271,21 +277,13 @@ async def test_security_headers_hsts_in_production(client: AsyncClient, monkeypa
     assert "max-age=63072000" in resp.headers.get("Strict-Transport-Security", "")
 
 
-def test_cv_pdf_files_generated_and_valid(tmp_path):
-    """Proves that both PT and EN CV PDFs are generated on disk and are valid PDF files in an isolated tmp_path."""
+def test_cv_export_preserves_the_public_pdf(tmp_path):
     result = generate_all_cvs(output_dir=tmp_path)
-    pt_path = Path(result["pt"])
-    en_path = Path(result["en"])
+    exported = Path(result["pt"])
 
-    assert pt_path.exists()
-    assert en_path.exists()
-    assert pt_path.stat().st_size > 1000
-    assert en_path.stat().st_size > 1000
-
-    # Check PDF magic bytes (%PDF)
-    with open(pt_path, "rb") as f:
-        header = f.read(4)
-        assert header == b"%PDF"
-    with open(en_path, "rb") as f:
-        header = f.read(4)
-        assert header == b"%PDF"
+    assert result["pt"] == result["en"]
+    assert exported.parent == tmp_path
+    assert exported.name == PUBLIC_CV.name
+    content = exported.read_bytes()
+    assert content.startswith(b"%PDF")
+    assert content == PUBLIC_CV.read_bytes()

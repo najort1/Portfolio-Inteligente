@@ -9,7 +9,7 @@ from app.models.project import Project
 from app.models.reference import Reference
 from app.models.site_settings import SiteSettings
 from app.models.sync_run import SyncRun
-from app.services.seed import seed_database
+from app.services.seed import SITE_SETTINGS_SEED, seed_database
 
 
 @pytest.mark.asyncio
@@ -30,24 +30,22 @@ async def test_idempotent_seed_execution(db_session: AsyncSession):
     """Proves that seed_database can run multiple times idempotently without integrity errors."""
     counts1 = await seed_database(db_session)
     assert counts1["settings"] == 1
-    assert counts1["projects"] == 7
-    assert counts1["references"] == 3
+    assert counts1["projects"] == 5
+    assert counts1["references"] == 0
 
     # Run seed second time to verify idempotency
     counts2 = await seed_database(db_session)
-    assert counts2["settings"] == 1
-    assert counts2["projects"] == 7
-    assert counts2["references"] == 3
+    assert counts2 == {"settings": 0, "projects": 0, "references": 0}
 
     # Verify database counts
     res_settings = await db_session.execute(select(SiteSettings))
     assert len(res_settings.scalars().all()) == 1
 
     res_projects = await db_session.execute(select(Project))
-    assert len(res_projects.scalars().all()) == 7
+    assert len(res_projects.scalars().all()) == 5
 
     res_references = await db_session.execute(select(Reference))
-    assert len(res_references.scalars().all()) == 3
+    assert res_references.scalars().all() == []
 
 
 @pytest.mark.asyncio
@@ -56,45 +54,103 @@ async def test_seed_content_pt_br_and_models(seeded_session: AsyncSession):
     # 1. SiteSettings
     settings = await seeded_session.get(SiteSettings, 1)
     assert settings is not None
-    assert settings.owner_name == "Lucas Vasconcelos"
-    assert "Engenharia de Software Estratégica" in settings.business_headline
-    assert "Arquitetura Distribuída" in settings.technical_headline
+    assert settings.owner_name == "Eduardo Oliveira da Silva"
+    assert settings.github_url == "https://github.com/najort1"
+    assert settings.linkedin_url == "https://www.linkedin.com/in/eduardo-oliveira-naj/"
+    assert settings.location == "Recife, PE, Brasil"
+    assert settings.translations["en"]["owner_title"] == "Full-Stack Developer"
     assert "Juiz de Arquitetura" in settings.judge_config["system_prompt"]
     assert settings.judge_config["min_score_approval"] == 7.0
 
-    # 2. Approved Projects (4 approved: 1 Manual Enterprise + 3 Open Source)
-    stmt_app = select(Project).where(Project.status == "APPROVED")
-    res_app = await seeded_session.execute(stmt_app)
-    approved_projects = res_app.scalars().all()
-    assert len(approved_projects) == 4
+    projects = (await seeded_session.scalars(select(Project))).all()
+    assert {p.slug for p in projects} == {
+        "TooManyBots", "chupe-bank", "alexa-ollama", "projetoDemoDay", "CHARADA-BOT",
+    }
+    for project in projects:
+        assert project.status == "APPROVED"
+        assert project.source == "MANUAL"
+        assert project.is_locked is True
+        assert project.github_repo_url == f"https://github.com/najort1/{project.slug}"
+        assert project.ai_mermaid_diagram.startswith("flowchart TD")
+        assert project.ai_score is None
+        assert project.outcome_metrics == []
+        assert project.demo_url is None
 
-    manual_cases = [p for p in approved_projects if p.source == "MANUAL"]
-    assert len(manual_cases) == 1
-    manual_case = manual_cases[0]
-    assert manual_case.slug == "legacy-bank-core-migration"
-    assert manual_case.is_locked is True
-    assert "flowchart TD" in manual_case.ai_mermaid_diagram
+    assert (await seeded_session.scalars(select(Reference))).all() == []
 
-    # 3. Rejected Projects for CRUD Cemetery (3 rejected)
-    stmt_rej = select(Project).where(Project.status == "REJECTED")
-    res_rej = await seeded_session.execute(stmt_rej)
-    rejected_projects = res_rej.scalars().all()
-    assert len(rejected_projects) == 3
 
-    for p in rejected_projects:
-        assert p.ai_score < 7.0
-        assert p.ai_rejection_roast is not None
-        assert len(p.ai_rejection_roast) > 20
-        assert p.ai_technical_justification is not None
+@pytest.mark.asyncio
+async def test_seed_adopts_template_without_losing_existing_owner_data(db_session: AsyncSession):
+    judge_config = {**SITE_SETTINGS_SEED["judge_config"], "ignored_repos": ["custom-ignore"]}
+    settings = SiteSettings(**{
+        **SITE_SETTINGS_SEED,
+        "owner_name": "Lucas Vasconcelos",
+        "github_url": "https://github.com/lucasvasconcelos",
+        "judge_config": judge_config,
+    })
+    demo = Project(
+        slug="pulse-metric-stream",
+        github_repo_id=10103,
+        title="Template project",
+        status="APPROVED",
+        human_overrides={"status": "APPROVED", "title": "Template working title"},
+    )
+    imported = Project(
+        slug="chupe-bank",
+        github_repo_id=903436012,
+        github_repo_url="https://github.com/najort1/chupe-bank",
+        title="Imported title",
+        status="REJECTED",
+        ai_status="REJECTED",
+        ai_score=5.0,
+        stars=7,
+    )
+    edited = Project(
+        slug="projetoDemoDay",
+        github_repo_id=842651797,
+        github_repo_url="https://github.com/najort1/projetoDemoDay",
+        title="Owner draft",
+        status="DRAFT",
+        human_overrides={"title": "Owner working title"},
+    )
+    template_reference = Reference(
+        oauth_provider="github",
+        oauth_user_id="gh_5481920",
+        author_name="Template reviewer",
+        relationship_type="Peer",
+        content="Template testimonial.",
+        status="PUBLISHED",
+    )
+    owner_reference = Reference(
+        oauth_provider="github",
+        oauth_user_id="1000",
+        author_name="Owner reviewer",
+        relationship_type="Peer",
+        content="Owner testimonial.",
+        status="PUBLISHED",
+    )
+    db_session.add_all([settings, demo, imported, edited, template_reference, owner_reference])
+    await db_session.commit()
 
-    # 4. References (2 Published, 1 Pending)
-    stmt_ref_pub = select(Reference).where(Reference.status == "PUBLISHED")
-    res_pub = await seeded_session.execute(stmt_ref_pub)
-    assert len(res_pub.scalars().all()) == 2
+    assert await seed_database(db_session) == {"settings": 1, "projects": 4, "references": 0}
+    await db_session.refresh(demo)
+    await db_session.refresh(imported)
+    assert settings.owner_name == "Eduardo Oliveira da Silva"
+    assert settings.judge_config == judge_config
+    assert resolve_project(demo).status == "HIDDEN"
+    assert resolve_project(demo).title == "Template working title"
+    assert resolve_project(imported).status == "APPROVED"
+    assert resolve_project(imported).title == "Chupe Bank"
+    assert (imported.source, imported.ai_status, imported.ai_score, imported.stars) == ("GITHUB_AI", "REJECTED", 5.0, 7)
+    assert resolve_project(edited).status == "DRAFT"
+    assert resolve_project(edited).title == "Owner working title"
+    assert template_reference.status == "REJECTED"
+    assert owner_reference.status == "PUBLISHED"
 
-    stmt_ref_pen = select(Reference).where(Reference.status == "PENDING")
-    res_pen = await seeded_session.execute(stmt_ref_pen)
-    assert len(res_pen.scalars().all()) == 1
+    settings.business_summary = "Owner-edited summary"
+    await db_session.commit()
+    assert await seed_database(db_session) == {"settings": 0, "projects": 0, "references": 0}
+    assert settings.business_summary == "Owner-edited summary"
 
 
 def test_core_resolver_human_overrides_precedence():
@@ -361,9 +417,9 @@ async def test_public_site_settings_endpoint(client: AsyncClient):
     response = await client.get("/api/public/site-settings")
     assert response.status_code == 200
     data = response.json()
-    assert data["owner_name"] == "Lucas Vasconcelos"
-    assert "Engenharia de Software Estratégica" in data["business_headline"]
-    assert "Arquitetura Distribuída" in data["technical_headline"]
+    assert data["owner_name"] == "Eduardo Oliveira da Silva"
+    assert "Desenvolvimento full stack" in data["business_headline"]
+    assert "Interfaces web" in data["technical_headline"]
     # Internal secret keys must not be leaked in public endpoint
     assert "judge_config" not in data
 
@@ -374,7 +430,7 @@ async def test_public_projects_endpoint(client: AsyncClient):
     response = await client.get("/api/public/projects")
     assert response.status_code == 200
     projects = response.json()
-    assert len(projects) == 4
+    assert len(projects) == 5
     for p in projects:
         assert p["status"] == "APPROVED"
         assert p["title"] is not None
@@ -383,12 +439,12 @@ async def test_public_projects_endpoint(client: AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_public_projects_cemetery_endpoint(client: AsyncClient):
-    """Proves that GET /api/public/projects/cemetery returns 3 rejected projects with roasts."""
+async def test_public_projects_cemetery_endpoint(client: AsyncClient, content_samples):
+    """Proves that GET /api/public/projects/cemetery returns rejected projects with roasts."""
     response = await client.get("/api/public/projects/cemetery")
     assert response.status_code == 200
     cemetery = response.json()
-    assert len(cemetery) == 3
+    assert len(cemetery) == 1
     for p in cemetery:
         assert p["status"] == "REJECTED"
         assert p["rejection_roast"] is not None
@@ -399,10 +455,10 @@ async def test_public_projects_cemetery_endpoint(client: AsyncClient):
 async def test_public_project_by_slug_endpoint(client: AsyncClient):
     """Proves that GET /api/public/projects/{slug} returns 200 for existing and 404 for missing."""
     # Existing slug
-    resp = await client.get("/api/public/projects/aurora-event-engine")
+    resp = await client.get("/api/public/projects/TooManyBots")
     assert resp.status_code == 200
     data = resp.json()
-    assert data["slug"] == "aurora-event-engine"
+    assert data["slug"] == "TooManyBots"
     assert "flowchart TD" in data["mermaid_diagram"]
 
     # Missing slug

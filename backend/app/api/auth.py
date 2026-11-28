@@ -12,6 +12,7 @@ from app.api.deps import get_current_user
 from app.config import settings
 from app.core.security import create_access_token, generate_oauth_state, verify_oauth_state
 from app.schemas.auth import AuthUser, OAuthLoginResponse, TokenResponse
+from app.services.portfolio_profile import OWNER_AVATAR_URL, OWNER_GITHUB_USERNAME, OWNER_NAME
 
 router = APIRouter(prefix="/api/auth", tags=["Auth"])
 
@@ -37,12 +38,18 @@ def _cleanup_expired_auth_codes() -> None:
 
 
 class DevLoginRequest(BaseModel):
-    username: str = Field(default="lucasvasconcelos")
+    username: str = Field(default_factory=lambda: settings.GITHUB_USERNAME)
     role: str = Field(default="admin", description="'admin' | 'guest'")
 
 
 class AuthExchangeRequest(BaseModel):
     code: str = Field(..., description="One-time opaque authentication code")
+
+
+def _dev_owner_identity(username: str) -> tuple[str, str | None]:
+    if username.casefold() == OWNER_GITHUB_USERNAME:
+        return OWNER_NAME, OWNER_AVATAR_URL
+    return username.replace("-", " ").replace("_", " ").title(), None
 
 
 @router.post(
@@ -65,8 +72,8 @@ async def dev_login(
     if payload.role == "admin":
         user_id = str(settings.ADMIN_GITHUB_ID)
         role = "admin"
-        username = payload.username or "lucasvasconcelos"
-        author_name = "Lucas Vasconcelos"
+        username = payload.username or settings.GITHUB_USERNAME
+        author_name, avatar_url = _dev_owner_identity(username)
     else:
         # AR-015: Deterministically derive a unique guest ID per username so different guests do not collide
         username = payload.username or "guest-dev"
@@ -76,6 +83,7 @@ async def dev_login(
         user_id = str(guest_num)
         role = "guest"
         author_name = username.replace("-", " ").replace("_", " ").title()
+        avatar_url = None
 
     user = AuthUser(
         id=user_id,
@@ -84,7 +92,7 @@ async def dev_login(
         oauth_provider="github",
         oauth_user_id=user_id,
         author_name=author_name,
-        author_avatar_url="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150",
+        author_avatar_url=avatar_url,
         author_profile_url=f"https://github.com/{username}",
     )
 
@@ -355,8 +363,8 @@ async def oauth_callback(
             # Deterministic Mock
             if mock_admin or "admin" in code:
                 oauth_user_id = str(settings.ADMIN_GITHUB_ID)
-                username = "lucasvasconcelos"
-                author_name = "Lucas Vasconcelos"
+                username = settings.GITHUB_USERNAME
+                author_name, avatar_url = _dev_owner_identity(username)
                 role = "admin"
                 profile_url = f"https://github.com/{username}"
             else:

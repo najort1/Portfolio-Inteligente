@@ -18,14 +18,15 @@ import {
 
 interface CemeteryClientProps {
   rejectedProjects: ProjectCemetery[];
+  ownerName?: string;
 }
 
-export function CemeteryClient({ rejectedProjects }: CemeteryClientProps) {
+export function CemeteryClient({ rejectedProjects, ownerName }: CemeteryClientProps) {
   const { t } = useLocale();
 
   return (
     <div className="min-h-screen flex flex-col bg-[#07090e] text-[#f3f4f6] tech-grid-pattern selection:bg-rose-500/30 selection:text-white">
-      <Navbar />
+      <Navbar ownerName={ownerName} />
 
       <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 space-y-12">
         {/* Navigation Back */}

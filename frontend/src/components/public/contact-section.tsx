@@ -24,7 +24,8 @@ interface ContactSectionProps {
 }
 
 export function ContactSection({ settings }: ContactSectionProps) {
-  const { t } = useLocale();
+  const { t, localized } = useLocale();
+  const availability = localized(settings?.availability_note, settings?.translations, "availability_note");
 
   const [copied, setCopied] = useState(false);
   const [name, setName] = useState("");
@@ -99,7 +100,7 @@ export function ContactSection({ settings }: ContactSectionProps) {
             {t("contact.title")}
           </h2>
           <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-3xl leading-relaxed">
-            {t("contact.subtitle")}
+            {availability || t("contact.subtitle")}
           </p>
         </div>
       </Reveal>
@@ -142,12 +143,6 @@ export function ContactSection({ settings }: ContactSectionProps) {
                     </button>
                   </div>
 
-                  {settings?.availability_note && (
-                    <p className="text-xs font-mono text-slate-400 flex items-center gap-1.5 pt-1">
-                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                      <span>{settings.availability_note}</span>
-                    </p>
-                  )}
                 </div>
               </div>
             </Reveal>

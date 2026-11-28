@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     DATABASE_URL: str = "sqlite+aiosqlite:///./portfolio_dev.db"
     DATABASE_URL_SYNC: Optional[str] = None
     ADMIN_TOKEN: str = "dev-admin-secret-token"
-    ADMIN_GITHUB_ID: int = 100001
+    ADMIN_GITHUB_ID: int = 0
     JWT_SECRET_KEY: str = "dev-jwt-secret-key-change-in-prod"
     JWT_ALGORITHM: str = "HS256"
     JWT_EXPIRATION_HOURS: int = 168  # 7 days
@@ -66,7 +66,7 @@ class Settings(BaseSettings):
     OPENAI_COMPATIBLE_MODEL: str = "gemini-auto"
     OPENAI_COMPATIBLE_API_KEY: str = "not-needed"
     GEMINI_API_KEY: Optional[str] = None
-    GITHUB_USERNAME: str = "octocat"
+    GITHUB_USERNAME: str = "najort1"
     GITHUB_TOKEN: Optional[str] = None
 
     # OAuth Providers

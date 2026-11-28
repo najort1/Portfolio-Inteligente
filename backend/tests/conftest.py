@@ -16,6 +16,8 @@ settings.ENVIRONMENT = "test"
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app as fastapi_app
+from app.models.project import Project
+from app.models.reference import Reference
 import app.models  # noqa: F401
 from app.services.seed import seed_database
 
@@ -80,6 +82,29 @@ async def seeded_session(test_engine) -> AsyncGenerator[AsyncSession, None]:
     async with session_factory() as session:
         await seed_database(session)
         yield session
+
+
+@pytest_asyncio.fixture
+async def content_samples(seeded_session: AsyncSession) -> None:
+    seeded_session.add(Project(
+        slug="fixture-rejected-project",
+        title="Test project",
+        status="REJECTED",
+        ai_score=4.0,
+        ai_status="REJECTED",
+        ai_technical_justification="Example technical justification for a rejected project.",
+        ai_rejection_roast="Example roast for a rejected project.",
+    ))
+    for status in ("PUBLISHED", "PENDING"):
+        seeded_session.add(Reference(
+            oauth_provider="github",
+            oauth_user_id=f"fixture-{status.lower()}",
+            author_name="Example reviewer",
+            relationship_type="Peer",
+            content="Reference moderation fixture.",
+            status=status,
+        ))
+    await seeded_session.commit()
 
 
 @pytest_asyncio.fixture

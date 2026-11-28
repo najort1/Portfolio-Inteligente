@@ -1,6 +1,7 @@
 import datetime
+import logging
 from contextlib import asynccontextmanager
-from typing import AsyncGenerator
+from typing import AsyncGenerator, Optional
 from fastapi import Depends, FastAPI, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import select, text
@@ -20,6 +21,19 @@ from app.services.seed import seed_database
 from app.worker import setup_scheduler, shutdown_scheduler
 import app.models  # noqa: F401
 
+logger = logging.getLogger(__name__)
+
+# Explicit allow-list of environments where the demo dataset may be auto-seeded.
+# Anything else (including production, staging and an unset/empty value) fails closed
+# and starts from an empty database that only the verified owner can onboard.
+DEMO_SEED_ENVIRONMENTS = frozenset({"development", "dev", "test", "testing"})
+
+
+def demo_seed_allowed(environment: Optional[str] = None) -> bool:
+    """Returns True only for explicit local development or test environments."""
+    candidate = settings.ENVIRONMENT if environment is None else environment
+    return (candidate or "").strip().lower() in DEMO_SEED_ENVIRONMENTS
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -27,12 +41,21 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
 
-    # 2. Auto-seed database idempotently if SiteSettings is empty
-    async with async_session_factory() as session:
-        stmt = select(SiteSettings).where(SiteSettings.id == 1)
-        res = await session.execute(stmt)
-        if not res.scalar_one_or_none():
-            await seed_database(session)
+    # 2. Auto-seed the demo dataset only in explicit dev/test environments.
+    #    In production a fresh database stays empty: no sample projects, references
+    #    or owner identity are fabricated, and /api/public/site-settings keeps
+    #    returning 404 until the verified owner completes onboarding.
+    if demo_seed_allowed():
+        async with async_session_factory() as session:
+            stmt = select(SiteSettings).where(SiteSettings.id == 1)
+            res = await session.execute(stmt)
+            if not res.scalar_one_or_none():
+                await seed_database(session)
+    else:
+        logger.info(
+            "Demo auto-seed disabled for ENVIRONMENT=%r; database starts empty until owner onboarding.",
+            settings.ENVIRONMENT,
+        )
 
     # 3. Start background curation scheduler if enabled
     setup_scheduler(app)

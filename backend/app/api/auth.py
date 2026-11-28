@@ -19,6 +19,15 @@ router = APIRouter(prefix="/api/auth", tags=["Auth"])
 _ONE_TIME_AUTH_CODES: Dict[str, Tuple[TokenResponse, float]] = {}
 
 
+def _cookies_require_secure() -> bool:
+    """
+    Browser cookies carrying the OAuth CSRF state and the exchanged session must only
+    travel over HTTPS in production. HttpOnly and SameSite=Lax stay unchanged everywhere;
+    local development and test environments keep working over plain HTTP.
+    """
+    return settings.ENVIRONMENT.lower() == "production"
+
+
 def _cleanup_expired_auth_codes() -> None:
     """Removes expired one-time auth codes older than current timestamp."""
     now = time.time()
@@ -97,6 +106,7 @@ async def dev_login(
         key="portfolio_session",
         value=jwt_token,
         httponly=True,
+        secure=_cookies_require_secure(),
         samesite="lax",
         max_age=settings.JWT_EXPIRATION_HOURS * 3600,
         path="/",
@@ -144,6 +154,7 @@ async def exchange_auth_code(
             key="portfolio_session",
             value=token_resp.access_token,
             httponly=True,
+            secure=_cookies_require_secure(),
             samesite="lax",
             max_age=settings.JWT_EXPIRATION_HOURS * 3600,
             path="/",
@@ -223,6 +234,7 @@ async def oauth_login(
             key="oauth_state",
             value=state,
             httponly=True,
+            secure=_cookies_require_secure(),
             samesite="lax",
             max_age=900,
             path="/",
@@ -234,6 +246,7 @@ async def oauth_login(
         key="oauth_state",
         value=state,
         httponly=True,
+        secure=_cookies_require_secure(),
         samesite="lax",
         max_age=900,
         path="/",
@@ -455,6 +468,7 @@ async def oauth_callback(
             key="portfolio_session",
             value=jwt_token,
             httponly=True,
+            secure=_cookies_require_secure(),
             samesite="lax",
             max_age=settings.JWT_EXPIRATION_HOURS * 3600,
             path="/",
@@ -467,6 +481,7 @@ async def oauth_callback(
             key="portfolio_session",
             value=jwt_token,
             httponly=True,
+            secure=_cookies_require_secure(),
             samesite="lax",
             max_age=settings.JWT_EXPIRATION_HOURS * 3600,
             path="/",

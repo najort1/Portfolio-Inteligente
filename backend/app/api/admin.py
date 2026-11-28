@@ -1,8 +1,12 @@
+import datetime
 import uuid
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import insert, select
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db, require_admin
@@ -10,7 +14,7 @@ from app.core.resolver import resolve_project
 from app.models.contact_message import ContactMessage
 from app.models.project import Project
 from app.models.reference import Reference
-from app.models.site_settings import SiteSettings
+from app.models.site_settings import SiteSettings, default_judge_config
 from app.models.sync_run import SyncRun
 from app.schemas.auth import AuthUser
 from app.schemas.contact_message import ContactMessageResponse, ContactMessageStatusUpdate
@@ -22,6 +26,62 @@ from app.services.curator import run_curation_sync, trigger_frontend_revalidatio
 from app.services.seed import sanitize_mermaid_diagram
 
 router = APIRouter(prefix="/api/admin", tags=["Admin"], dependencies=[Depends(require_admin)])
+
+SITE_SETTINGS_ID = 1
+
+# 422 has two starlette constant names across supported versions; resolve once through
+# __dict__ so this new validation path never touches the deprecated alias (which emits a
+# warning on newer releases) and still works on older ones.
+HTTP_422_UNPROCESSABLE = (
+    status.__dict__.get("HTTP_422_UNPROCESSABLE_CONTENT")
+    or status.__dict__.get("HTTP_422_UNPROCESSABLE_ENTITY")
+    or 422
+)
+
+# Fields that are NOT NULL in the SiteSettings table. They may legitimately stay blank
+# (neutral placeholder text) but must never be persisted as NULL, which would raise a
+# database not-null violation instead of a client error.
+SITE_SETTINGS_REQUIRED_TEXT_FIELDS = (
+    "owner_name",
+    "owner_title",
+    "business_headline",
+    "business_bio",
+    "business_summary",
+    "technical_headline",
+    "technical_bio",
+    "technical_summary",
+)
+
+# Owner identity is literally what the panel/admin uses to recognise the portfolio owner,
+# so these two are the only fields required to be non-empty, both on first onboarding write
+# and on later updates that touch them. Contact e-mail stays optional on purpose.
+SITE_SETTINGS_OWNER_IDENTITY_FIELDS = ("owner_name", "owner_title")
+
+# Transient neutral singleton returned by GET before the verified owner completes onboarding.
+# Nothing is persisted: no demo owner name, e-mail, bio or project data is invented.
+NEUTRAL_SITE_SETTINGS_VALUES: Dict[str, Any] = {
+    "id": SITE_SETTINGS_ID,
+    "owner_name": "",
+    "owner_title": "",
+    "avatar_url": None,
+    "github_url": None,
+    "linkedin_url": None,
+    "email": None,
+    "business_headline": "",
+    "business_bio": "",
+    "business_summary": "",
+    "technical_headline": "",
+    "technical_bio": "",
+    "technical_summary": "",
+    "about_title": None,
+    "about_body": None,
+    "location": None,
+    "availability_note": None,
+    "cv_url": None,
+    "seo_description": None,
+    "seo_og_image": None,
+    "seo_keywords": None,
+}
 
 
 class UpdateSiteSettingsRequest(BaseModel):
@@ -135,13 +195,135 @@ def _to_project_admin_response(p: Project) -> ProjectAdminResponse:
 
 
 # 1. Site Settings
+def _neutral_site_settings_payload() -> SiteSettingsAdminResponse:
+    """
+    Builds the transient, non-persisted neutral singleton returned to the admin panel
+    before the verified owner completes onboarding on a fresh database.
+    """
+    return SiteSettingsAdminResponse(
+        **NEUTRAL_SITE_SETTINGS_VALUES,
+        stack_groups=[],
+        translations={},
+        judge_config=default_judge_config(),
+        updated_at=datetime.datetime.now(datetime.timezone.utc),
+    )
+
+
+def _with_default_judge_config(values: Dict[str, Any]) -> Dict[str, Any]:
+    """Overlays any supplied judge config on top of the real project defaults."""
+    merged_config = default_judge_config()
+    supplied = values.get("judge_config")
+    if isinstance(supplied, dict):
+        merged_config.update(supplied)
+    values["judge_config"] = merged_config
+    return values
+
+
+def _bootstrap_site_settings_values(fields: Dict[str, Any]) -> Dict[str, Any]:
+    """
+    Computes the initial row for a fresh database.
+
+    NOT NULL text columns start as neutral empty strings instead of invented owner data,
+    judge_config starts from the existing project defaults, and only fields explicitly
+    supplied by the verified owner are applied.
+    """
+    values: Dict[str, Any] = {"id": SITE_SETTINGS_ID}
+    for name in SITE_SETTINGS_REQUIRED_TEXT_FIELDS:
+        values[name] = ""
+    values["stack_groups"] = []
+    values["translations"] = {}
+    values.update(fields)
+    return _with_default_judge_config(values)
+
+
+def _bootstrap_insert_statement(values: Dict[str, Any], dialect_name: str):
+    """
+    Uses the narrowest supported per-dialect conflict clause so two concurrent first PUTs
+    cannot raise an unhandled unique violation: the loser becomes a no-op INSERT and then
+    performs a normal partial update on the row the winner committed.
+    """
+    if dialect_name == "sqlite":
+        return (
+            sqlite_insert(SiteSettings)
+            .values(**values)
+            .on_conflict_do_nothing(index_elements=["id"])
+        )
+    if dialect_name == "postgresql":
+        return (
+            postgresql_insert(SiteSettings)
+            .values(**values)
+            .on_conflict_do_nothing(index_elements=["id"])
+        )
+    return insert(SiteSettings).values(**values)
+
+
+def _validate_site_settings_fields(
+    fields: Dict[str, Any], *, require_owner_identity: bool
+) -> Dict[str, Any]:
+    """
+    Validates only what the storage contract requires, plus the onboarding prerequisite:
+    - `owner_name` / `owner_title` are always trimmed when supplied;
+    - on the FIRST write (fresh database) both must be non-empty, which is the only
+      mandatory owner identity and deliberately excludes a public contact e-mail;
+    - explicitly null values for NOT NULL columns are rejected as a client error instead of
+      surfacing a database not-null violation as a 500.
+
+    Later PUTs keep their previous partial-update semantics: any subset of fields may be sent
+    and a blank string is still accepted for columns that allow one.
+    """
+    cleaned = dict(fields)
+
+    for name in SITE_SETTINGS_OWNER_IDENTITY_FIELDS:
+        if name not in cleaned:
+            continue
+        raw = cleaned[name]
+        if raw is None:
+            raise HTTPException(
+                status_code=HTTP_422_UNPROCESSABLE,
+                detail=f"'{name}' cannot be null.",
+            )
+        cleaned[name] = str(raw).strip()
+
+    for name in SITE_SETTINGS_REQUIRED_TEXT_FIELDS:
+        if name in cleaned and cleaned[name] is None:
+            raise HTTPException(
+                status_code=HTTP_422_UNPROCESSABLE,
+                detail=f"'{name}' cannot be null; use an empty string for a neutral value.",
+            )
+
+    for name in ("judge_config", "stack_groups", "translations"):
+        if name in cleaned and cleaned[name] is None:
+            raise HTTPException(
+                status_code=HTTP_422_UNPROCESSABLE,
+                detail=f"'{name}' cannot be null.",
+            )
+
+    if require_owner_identity:
+        missing = [
+            name
+            for name in SITE_SETTINGS_OWNER_IDENTITY_FIELDS
+            if not cleaned.get(name)
+        ]
+        if missing:
+            raise HTTPException(
+                status_code=HTTP_422_UNPROCESSABLE,
+                detail=(
+                    "Owner onboarding requires non-empty: " + ", ".join(missing) + "."
+                ),
+            )
+
+    return cleaned
+
+
 @router.get("/site-settings", response_model=SiteSettingsAdminResponse)
 async def get_admin_site_settings(db: AsyncSession = Depends(get_db)):
-    stmt = select(SiteSettings).where(SiteSettings.id == 1)
+    stmt = select(SiteSettings).where(SiteSettings.id == SITE_SETTINGS_ID)
     res = await db.execute(stmt)
     s = res.scalar_one_or_none()
     if not s:
-        raise HTTPException(status_code=404, detail="Site settings not found.")
+        # Fresh database: return a valid transient neutral object so the panel can load
+        # and the owner can complete onboarding through PUT. Nothing is persisted here.
+        return _neutral_site_settings_payload()
     return SiteSettingsAdminResponse.model_validate(s)
 
 
@@ -149,13 +331,39 @@ async def get_admin_site_settings(db: AsyncSession = Depends(get_db)):
 async def update_admin_site_settings(
     payload: UpdateSiteSettingsRequest, db: AsyncSession = Depends(get_db)
 ):
-    stmt = select(SiteSettings).where(SiteSettings.id == 1)
+    stmt = select(SiteSettings).where(SiteSettings.id == SITE_SETTINGS_ID)
     res = await db.execute(stmt)
     s = res.scalar_one_or_none()
-    if not s:
-        raise HTTPException(status_code=404, detail="Site settings not found.")
+    is_onboarding = s is None
 
-    for field, val in payload.model_dump(exclude_unset=True).items():
+    fields = _validate_site_settings_fields(
+        payload.model_dump(exclude_unset=True),
+        require_owner_identity=is_onboarding,
+    )
+
+    if is_onboarding:
+        bind = db.get_bind()
+        dialect_name = getattr(getattr(bind, "dialect", None), "name", "")
+        insert_stmt = _bootstrap_insert_statement(
+            _bootstrap_site_settings_values(fields), dialect_name
+        )
+        try:
+            await db.execute(insert_stmt)
+        except IntegrityError:
+            # Fallback dialects without an ON CONFLICT clause: another request created the
+            # singleton first, so continue with a regular partial update instead of failing.
+            await db.rollback()
+        res = await db.execute(
+            select(SiteSettings).where(SiteSettings.id == SITE_SETTINGS_ID)
+        )
+        s = res.scalar_one_or_none()
+        if s is None:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Site settings could not be initialized. Please retry.",
+            )
+
+    for field, val in fields.items():
         if field == "judge_config" and isinstance(val, dict) and s.judge_config:
             merged = dict(s.judge_config)
             merged.update(val)

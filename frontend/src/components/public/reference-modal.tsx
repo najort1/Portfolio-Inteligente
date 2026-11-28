@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { AuthUser, ReferenceCreate, ReferencePublic } from "@/lib/types";
-import { devLogin, getCurrentUser, submitPublicReference } from "@/lib/api-client";
+import { devLogin, getCurrentUser, getOAuthLoginUrl, submitPublicReference } from "@/lib/api-client";
 import { useLocale } from "@/context/locale-context";
 import {
   MessageSquarePlus,
@@ -115,8 +115,8 @@ export function ReferenceModal({
   };
 
   const handleOAuthLogin = (provider: "github" | "linkedin") => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-    window.location.href = `${apiUrl}/api/auth/${provider}/login`;
+    // Shared helper keeps the same-origin/absolute decision in one place.
+    window.location.href = getOAuthLoginUrl(provider);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {

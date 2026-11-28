@@ -4,18 +4,34 @@ import { PersonaProvider } from "@/context/persona-context";
 import { LocaleProvider } from "@/context/locale-context";
 import { getPublicSiteSettings } from "@/lib/api-client";
 
+/**
+ * Site metadata.
+ *
+ * Identity is never fabricated: when the database has no configured owner the
+ * metadata falls back to the neutral site brand instead of inventing a person,
+ * a profession or an author. A fresh instance therefore publishes neutral copy
+ * until the portfolio owner saves their own name/title in /admin.
+ */
+const SITE_BRAND = "Autonomous Portfolio";
+
+const NEUTRAL_DESCRIPTION =
+  "Autonomous software engineering portfolio built with Next.js, FastAPI and Tailwind CSS.";
+
 export async function generateMetadata(): Promise<Metadata> {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   const settings = await getPublicSiteSettings().catch(() => null);
 
-  const title = settings?.owner_name
-    ? `${settings.owner_name} | ${settings.owner_title}`
-    : "Lucas Vasconcelos | Principal Software Engineer & Cloud Architect";
+  const ownerName = settings?.owner_name?.trim();
+  const ownerTitle = settings?.owner_title?.trim();
+
+  const title = ownerName
+    ? ownerTitle
+      ? `${ownerName} | ${ownerTitle}`
+      : ownerName
+    : SITE_BRAND;
 
   const description =
-    settings?.seo_description ||
-    settings?.business_summary ||
-    "Portfólio de Engenharia de Software Autônomo com visão dual (Negócios & Técnico), avaliação por IA e Cemitério de CRUD.";
+    settings?.seo_description || settings?.business_summary || NEUTRAL_DESCRIPTION;
 
   const ogImage = settings?.seo_og_image || `${siteUrl}/icon.svg`;
 
@@ -23,20 +39,11 @@ export async function generateMetadata(): Promise<Metadata> {
     metadataBase: new URL(siteUrl),
     title: {
       default: title,
-      template: `%s | ${settings?.owner_name || "Autonomous Portfolio"}`,
+      template: `%s | ${ownerName || SITE_BRAND}`,
     },
     description,
-    keywords: settings?.seo_keywords || [
-      "Software Engineer",
-      "Cloud Architect",
-      "Distributed Systems",
-      "Kafka",
-      "Next.js",
-      "FastAPI",
-      "Go",
-      "Python",
-    ],
-    authors: [{ name: settings?.owner_name || "Lucas Vasconcelos" }],
+    keywords: settings?.seo_keywords || undefined,
+    authors: ownerName ? [{ name: ownerName }] : undefined,
     icons: {
       icon: "/icon.svg",
       shortcut: "/icon.svg",
@@ -49,7 +56,7 @@ export async function generateMetadata(): Promise<Metadata> {
       url: siteUrl,
       title,
       description,
-      siteName: `${settings?.owner_name || "Lucas Vasconcelos"} Portfolio`,
+      siteName: ownerName ? `${ownerName} Portfolio` : SITE_BRAND,
       images: [
         {
           url: ogImage,

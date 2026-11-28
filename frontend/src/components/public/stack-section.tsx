@@ -99,9 +99,6 @@ export function StackSection({ settings }: StackSectionProps) {
     <section id="stack" className="scroll-mt-24 space-y-10">
       <Reveal direction="up" delay={50}>
         <div className="border-b border-[#1f293d] pb-4">
-          <div className="text-[11px] font-mono text-sky-400 tracking-wider uppercase font-semibold mb-1">
-            {t("stack.section_tag")}
-          </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
             {t("stack.title")}
           </h2>

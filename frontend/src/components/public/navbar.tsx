@@ -11,8 +11,6 @@ import {
   Menu,
   X,
   ShieldAlert,
-  Sparkles,
-  Globe,
 } from "lucide-react";
 
 interface NavbarProps {
@@ -21,8 +19,8 @@ interface NavbarProps {
 }
 
 export function Navbar({ ownerName, onOpenCommandPalette }: NavbarProps) {
-  const { persona, togglePersona, isBusiness } = usePersona();
-  const { t, locale, setLocale, isPt, isEn } = useLocale();
+  const { setPersona, isBusiness } = usePersona();
+  const { t, setLocale, isPt, isEn } = useLocale();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const triggerPalette = () => {
@@ -93,7 +91,9 @@ export function Navbar({ ownerName, onOpenCommandPalette }: NavbarProps) {
           <div className="flex items-center p-0.5 rounded-xl bg-[#0d121f] border border-[#1f293d] shadow-inner">
             <button
               type="button"
-              onClick={togglePersona}
+              onClick={() => setPersona("business")}
+              aria-pressed={isBusiness}
+              aria-label={t("persona.business")}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
                 isBusiness
                   ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 shadow-sm font-semibold"
@@ -107,7 +107,9 @@ export function Navbar({ ownerName, onOpenCommandPalette }: NavbarProps) {
 
             <button
               type="button"
-              onClick={togglePersona}
+              onClick={() => setPersona("technical")}
+              aria-pressed={!isBusiness}
+              aria-label={t("persona.technical")}
               className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium transition-all duration-200 ${
                 !isBusiness
                   ? "bg-sky-500/20 text-sky-300 border border-sky-500/40 shadow-sm font-semibold"

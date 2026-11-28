@@ -1,6 +1,19 @@
 import { LocaleMode } from "./types";
 
 export type DictionaryKey =
+  | "hero.portfolio_label"
+  | "hero.business_intro"
+  | "hero.technical_intro"
+  | "hero.project_preview"
+  | "hero.preview_view"
+  | "hero.open_case"
+  | "project_detail.intro_label"
+  | "project_detail.perspective_label"
+  | "project_detail.story_problem"
+  | "project_detail.story_decision"
+  | "project_detail.story_result"
+  | "project_detail.evidence"
+  | "project_detail.empty_story"
   | "nav.brand"
   | "nav.home"
   | "nav.projects"
@@ -158,6 +171,20 @@ export type DictionaryKey =
 
 export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
   pt: {
+    "hero.portfolio_label": "Portfólio de engenharia",
+    "hero.business_intro": "Projetos de software e os problemas que eles resolvem.",
+    "hero.technical_intro": "Arquitetura de software e as decisões por trás dos projetos.",
+    "hero.project_preview": "Projeto em destaque",
+    "hero.preview_view": "Perspectiva do projeto em destaque",
+    "hero.open_case": "Abrir estudo de caso",
+    "project_detail.intro_label": "Estudo de caso",
+    "project_detail.perspective_label": "Modo de leitura",
+    "project_detail.story_problem": "O problema",
+    "project_detail.story_decision": "A decisão",
+    "project_detail.story_result": "O resultado",
+    "project_detail.evidence": "Evidências e links",
+    "project_detail.empty_story": "Este projeto ainda não tem um estudo de caso detalhado.",
+
     "nav.brand": "Portfólio Autônomo",
     "nav.home": "Início",
     "nav.projects": "Projetos",
@@ -330,6 +357,20 @@ export const DICTIONARY: Record<LocaleMode, Record<DictionaryKey, string>> = {
   },
 
   en: {
+    "hero.portfolio_label": "Engineering portfolio",
+    "hero.business_intro": "Software projects and the problems they solve.",
+    "hero.technical_intro": "Software architecture and the decisions behind each project.",
+    "hero.project_preview": "Featured project",
+    "hero.preview_view": "Featured project perspective",
+    "hero.open_case": "Open case study",
+    "project_detail.intro_label": "Case study",
+    "project_detail.perspective_label": "Reading perspective",
+    "project_detail.story_problem": "The problem",
+    "project_detail.story_decision": "The decision",
+    "project_detail.story_result": "The outcome",
+    "project_detail.evidence": "Evidence and links",
+    "project_detail.empty_story": "A detailed case study is not available for this project yet.",
+
     "nav.brand": "Autonomous Portfolio",
     "nav.home": "Home",
     "nav.projects": "Projects",

@@ -33,9 +33,6 @@ export function AboutSection({ settings }: AboutSectionProps) {
     <section id="about" className="scroll-mt-24 space-y-10">
       <Reveal direction="up" delay={50}>
         <div className="border-b border-[#1f293d] pb-4">
-          <div className="text-[11px] font-mono text-sky-400 tracking-wider uppercase font-semibold mb-1">
-            {t("about.section_tag")}
-          </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
             {title}
           </h2>

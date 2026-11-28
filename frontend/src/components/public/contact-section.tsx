@@ -36,9 +36,12 @@ export function ContactSection({ settings }: ContactSectionProps) {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const contactEmail = settings?.email || "contato@lucasvasconcelos.dev";
+  // No fabricated address: when the owner has not published an e-mail, the direct
+  // channel is hidden and only the contact form remains available.
+  const contactEmail = settings?.email?.trim() || null;
 
   const handleCopyEmail = async () => {
+    if (!contactEmail) return;
     try {
       if (typeof navigator !== "undefined" && navigator.clipboard) {
         await navigator.clipboard.writeText(contactEmail);
@@ -92,9 +95,6 @@ export function ContactSection({ settings }: ContactSectionProps) {
     <section id="contact" className="scroll-mt-24 space-y-10">
       <Reveal direction="up" delay={50}>
         <div className="border-b border-[#1f293d] pb-4">
-          <div className="text-[11px] font-mono text-sky-400 tracking-wider uppercase font-semibold mb-1">
-            {t("contact.section_tag")}
-          </div>
           <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
             {t("contact.title")}
           </h2>
@@ -107,49 +107,51 @@ export function ContactSection({ settings }: ContactSectionProps) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
         {/* Left Column: Direct channels & Quick Copy */}
         <div className="lg:col-span-5 flex flex-col justify-between h-full gap-6">
-          <Reveal direction="up" delay={100}>
-            <div className="rounded-2xl bg-[#0d121f] border border-[#1f293d] p-6 sm:p-7 space-y-5 shadow-xl">
-              <div className="flex items-center gap-2.5 text-sky-400 pb-2 border-b border-[#1f293d]">
-                <Mail className="w-5 h-5" />
-                <h3 className="text-sm font-bold text-white uppercase tracking-wider font-mono">
-                  {t("contact.direct_email_label")}
-                </h3>
-              </div>
-
-              <div className="space-y-3">
-                <div className="p-3.5 rounded-xl bg-[#07090e] border border-slate-800 flex items-center justify-between gap-3">
-                  <span className="font-mono text-xs sm:text-sm text-sky-300 truncate select-all">
-                    {contactEmail}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleCopyEmail}
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-200 transition-colors shrink-0 shadow-sm"
-                    title={t("contact.copy_email_btn")}
-                  >
-                    {copied ? (
-                      <>
-                        <Check className="w-3.5 h-3.5 text-emerald-400" />
-                        <span className="text-emerald-400 font-bold">{t("contact.email_copied")}</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-3.5 h-3.5 text-slate-400" />
-                        <span>{t("contact.copy_email_btn")}</span>
-                      </>
-                    )}
-                  </button>
+          {contactEmail && (
+            <Reveal direction="up" delay={100}>
+              <div className="rounded-2xl bg-[#0d121f] border border-[#1f293d] p-6 sm:p-7 space-y-5 shadow-xl">
+                <div className="flex items-center gap-2.5 text-sky-400 pb-2 border-b border-[#1f293d]">
+                  <Mail className="w-5 h-5" />
+                  <h3 className="text-sm font-bold text-white uppercase tracking-wider font-mono">
+                    {t("contact.direct_email_label")}
+                  </h3>
                 </div>
 
-                {settings?.availability_note && (
-                  <p className="text-xs font-mono text-slate-400 flex items-center gap-1.5 pt-1">
-                    <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-                    <span>{settings.availability_note}</span>
-                  </p>
-                )}
+                <div className="space-y-3">
+                  <div className="p-3.5 rounded-xl bg-[#07090e] border border-slate-800 flex items-center justify-between gap-3">
+                    <span className="font-mono text-xs sm:text-sm text-sky-300 truncate select-all">
+                      {contactEmail}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleCopyEmail}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-200 transition-colors shrink-0 shadow-sm"
+                      title={t("contact.copy_email_btn")}
+                    >
+                      {copied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5 text-emerald-400" />
+                          <span className="text-emerald-400 font-bold">{t("contact.email_copied")}</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3.5 h-3.5 text-slate-400" />
+                          <span>{t("contact.copy_email_btn")}</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {settings?.availability_note && (
+                    <p className="text-xs font-mono text-slate-400 flex items-center gap-1.5 pt-1">
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+                      <span>{settings.availability_note}</span>
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
-          </Reveal>
+            </Reveal>
+          )}
 
           {/* Social Profiles */}
           <Reveal direction="up" delay={150}>

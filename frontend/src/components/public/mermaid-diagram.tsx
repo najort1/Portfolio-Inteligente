@@ -96,17 +96,17 @@ export function MermaidDiagram({
       className={`rounded-xl bg-[#0f172a] border border-[#1f293d] overflow-hidden shadow-sm ${className}`}
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-4 py-3 bg-[#0a0f1d] border-b border-[#1f293d]">
-        <div className="flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-sky-400" />
-          <h4 className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-[#0a0f1d] px-3 py-2 border-b border-[#1f293d] sm:px-4">
+        <div className="flex min-w-0 items-center gap-2">
+          <span aria-hidden="true" className="w-2 h-2 shrink-0 rounded-full bg-sky-400" />
+          <p className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider [overflow-wrap:anywhere]">
             {title}
-          </h4>
+          </p>
         </div>
         <button
           type="button"
           onClick={() => setShowSource(!showSource)}
-          className="flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-mono text-slate-400 hover:text-sky-300 hover:bg-slate-800 transition-colors"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded px-2.5 text-xs font-mono text-slate-300 transition-colors hover:bg-slate-800 hover:text-sky-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300"
           title={showSource ? "Ocultar código fonte" : "Ver código fonte Mermaid"}
         >
           {showSource ? (

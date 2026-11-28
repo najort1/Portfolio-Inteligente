@@ -22,7 +22,9 @@ interface FooterProps {
 export function Footer({ settings, onOpenCommandPalette }: FooterProps) {
   const { t } = useLocale();
   const currentYear = new Date().getFullYear();
-  const ownerName = settings?.owner_name || "Lucas Vasconcelos";
+  // Neutral brand instead of a fabricated person when no owner is configured.
+  const ownerName = settings?.owner_name?.trim() || t("nav.brand");
+  const ownerTitle = settings?.owner_title?.trim() || null;
 
   const scrollToTop = () => {
     if (typeof window !== "undefined") {
@@ -45,7 +47,7 @@ export function Footer({ settings, onOpenCommandPalette }: FooterProps) {
               </span>
             </div>
             <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
-              {settings?.owner_title || "Principal Software Engineer & Cloud Architect"} &bull; {t("footer.desc")}
+              {ownerTitle ? `${ownerTitle} • ` : ""}{t("footer.desc")}
             </p>
           </div>
 

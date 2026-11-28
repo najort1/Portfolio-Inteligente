@@ -7,7 +7,7 @@ A modern, dual-persona (Business & Technical) engineering portfolio with autonom
 - **`backend/`**: Python 3.12+ / FastAPI / SQLAlchemy 2.0 Async / Alembic / Pydantic v2 / PostgreSQL 16
   - Dual persona site settings (Business & Technical)
   - Core Resolver: deterministic Human Overrides vs AI Evaluation engine
-  - Idempotent PT-BR seed database with architecture diagrams (Mermaid.js)
+  - Idempotent portfolio seed for Eduardo Oliveira da Silva, with Portuguese and English project content and architecture diagrams (Mermaid.js)
   - RESTful APIs for public consumption and administrative controls
 - **`frontend/`**: Next.js 15 (App Router) / React 19 / TypeScript / Tailwind CSS / Radix UI
   - Dual-persona view toggle (Recruiter/Client vs Tech Lead/Architect)
@@ -31,6 +31,14 @@ A modern, dual-persona (Business & Technical) engineering portfolio with autonom
    - Backend Healthcheck: [http://localhost:8000/health](http://localhost:8000/health)
    - Frontend Web App: [http://localhost:3000](http://localhost:3000)
 
+## Reusing the portfolio template
+
+A fresh local installation opens with Eduardo Oliveira da Silva's profile, CV, and selected projects. To make the template your own:
+
+1. Set `ADMIN_GITHUB_ID` to your numeric GitHub user ID and configure your own `GITHUB_CLIENT_ID` and `GITHUB_CLIENT_SECRET` for `/admin`. Set `GITHUB_USERNAME` to the account whose repositories you want to import. The content and administrator settings are configured separately.
+2. Before first startup, edit `backend/app/services/portfolio_profile.py` to set your own links, Portuguese and English copy, technology stack, and initial projects. Add your PDF under `frontend/public/cv/` and point `OWNER_CV_URL` at it.
+3. For an installation that has already been initialized, use `/admin` to update the public profile and manage projects. The authenticated `PUT /api/admin/site-settings` endpoint also accepts `cv_url`, translations, and the remaining public content fields. The seed preserves a profile that has already been personalized.
+
 ## Upgrading Existing Deployments (Database Migrations)
 
 When upgrading existing deployments (e.g. from Slice 1 or revision 001):
@@ -40,10 +48,20 @@ alembic upgrade head
 ```
 This applies migration `002_portfolio_polish` idempotently, adding i18n translation columns (`translations`), About/Stack/SEO CMS fields, case study metrics (`outcome_metrics`, `demo_url`), and the `contact_messages` table.
 
+### Loading the portfolio content
+
+Development starts with Eduardo's profile and projects. For a new production database, run the content seed explicitly after applying the migrations:
+
+```bash
+docker compose exec backend python -m app.services.seed
+```
+
+For a backend running outside Docker, run `python -m app.services.seed` from `backend/` with the target database environment configured. The same command updates databases that still have the original template profile.
+
 ## Project Demo URLs & Site URL Configuration
 
 - **Demo URLs (`demo_url`)**: Projects without a genuine public web demo have `demo_url` set to `None` in the database seed (avoiding hardcoded `localhost` links). Admins can configure genuine live demo URLs via `PUT /api/admin/projects/{id}` or the Admin Dashboard. When `demo_url` is absent, the frontend automatically omits the "Live Demo" button.
-- **Site URL (`NEXT_PUBLIC_SITE_URL`)**: Set `NEXT_PUBLIC_SITE_URL` in `.env` (e.g. `https://lucasvasconcelos.dev`) to ensure OpenGraph metadata and canonical URLs point to the production domain.
+- **Site URL (`NEXT_PUBLIC_SITE_URL`)**: Set `NEXT_PUBLIC_SITE_URL` in `.env` to the public domain of the deployed portfolio so Open Graph metadata and canonical URLs point to it.
 
 ## OAuth Authentication (GitHub Active / LinkedIn Optional)
 

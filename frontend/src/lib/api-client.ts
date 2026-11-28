@@ -17,7 +17,68 @@ import {
   SyncRun,
 } from "./types";
 
+/**
+ * Opt-in same-origin API mode.
+ *
+ * Absent or any other value => historical development behaviour: the browser talks
+ * to NEXT_PUBLIC_API_URL directly and the server prefers BACKEND_INTERNAL_URL.
+ *
+ * `NEXT_PUBLIC_API_MODE=same-origin` => the browser only emits relative requests to
+ * the Next.js origin; next.config.mjs forwards exactly /api/public/**, /api/auth/**
+ * and /api/admin/** to BACKEND_INTERNAL_URL. This file must stay aligned with that
+ * allowlist: a path outside it would bypass the proxy and fail closed here instead
+ * of silently reaching an unproxied destination.
+ */
+const SAME_ORIGIN_API_MODE = "same-origin";
+
+/** URL prefixes forwarded by the next.config.mjs rewrites allowlist. */
+const SAME_ORIGIN_ALLOWED_PREFIXES = ["/api/public/", "/api/auth/", "/api/admin/"];
+
+export function isSameOriginApiMode(): boolean {
+  return (process.env.NEXT_PUBLIC_API_MODE || "").trim().toLowerCase() === SAME_ORIGIN_API_MODE;
+}
+
+/**
+ * Validates that a configured backend destination is an absolute http(s) origin with
+ * no embedded credentials. BACKEND_INTERNAL_URL carries no secrets; credentials in a
+ * URL would make it a secret and must never be introduced.
+ */
+function assertAbsoluteHttpDestination(value: string, variableName: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error(`${variableName} must be an absolute URL (http://host:port or https://host).`);
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`${variableName} must use the http: or https: scheme.`);
+  }
+  if (parsed.username || parsed.password) {
+    throw new Error(`${variableName} must not contain credentials.`);
+  }
+  return `${parsed.origin}${parsed.pathname}`.replace(/\/+$/, "");
+}
+
+/**
+ * Same-origin mode fails closed when the backend destination is not explicitly
+ * configured; it never falls back to a guessed host. safeFetch surfaces the error.
+ */
+function getSameOriginBackendDestination(): string {
+  const raw = (process.env.BACKEND_INTERNAL_URL || "").trim();
+  if (!raw) {
+    throw new Error(
+      "NEXT_PUBLIC_API_MODE=same-origin requires BACKEND_INTERNAL_URL as the server-side rewrite/SSR destination."
+    );
+  }
+  return assertAbsoluteHttpDestination(raw, "BACKEND_INTERNAL_URL");
+}
+
 function getBaseUrl(): string {
+  if (isSameOriginApiMode()) {
+    // Server-side rendering talks to the backend directly; the browser stays relative.
+    return typeof window === "undefined" ? getSameOriginBackendDestination() : "";
+  }
+
   // On server, check internal docker/backend URL first
   if (typeof window === "undefined") {
     return (
@@ -29,6 +90,46 @@ function getBaseUrl(): string {
   return process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
 }
 
+function normalizeEndpoint(endpoint: string): string {
+  return endpoint.startsWith("/") ? endpoint : `/${endpoint}`;
+}
+
+/**
+ * In same-origin mode only the rewrites allowlist may be requested. Anything else
+ * (internal worker routes, health, revalidation) must use its own dedicated path and
+ * is rejected here rather than leaking to the browser as a proxied call.
+ */
+function assertSameOriginEndpoint(endpoint: string): string {
+  const normalized = normalizeEndpoint(endpoint);
+  if (!SAME_ORIGIN_ALLOWED_PREFIXES.some((prefix) => normalized.startsWith(prefix))) {
+    throw new Error(
+      `Endpoint ${normalized} is not part of the same-origin allowlist (/api/public, /api/auth, /api/admin).`
+    );
+  }
+  return normalized;
+}
+
+/**
+ * Shared API URL builder for every frontend request and OAuth hand-off, so the
+ * relative/absolute decision is never duplicated per component.
+ */
+export function buildApiUrl(endpoint: string): string {
+  const normalized = isSameOriginApiMode()
+    ? assertSameOriginEndpoint(endpoint)
+    : normalizeEndpoint(endpoint);
+  return `${getBaseUrl()}${normalized}`;
+}
+
+/**
+ * OAuth entry point URL. In same-origin mode this must stay relative so the CSRF
+ * `oauth_state` cookie and the post-login `portfolio_session` cookie are set on the
+ * public frontend origin (the rewrite forwards them). With the flag absent, the
+ * historic absolute backend URL is preserved.
+ */
+export function getOAuthLoginUrl(provider: "github" | "linkedin"): string {
+  return buildApiUrl(`/api/auth/${provider}/login`);
+}
+
 /**
  * Universal safe fetcher with error isolation and cache tags
  */
@@ -36,9 +137,6 @@ async function safeFetch<T>(
   endpoint: string,
   options: RequestInit & { nextTags?: string[] } = {}
 ): Promise<{ data: T | null; error: string | null; status: number }> {
-  const baseUrl = getBaseUrl();
-  const url = `${baseUrl}${endpoint.startsWith("/") ? endpoint : `/${endpoint}`}`;
-
   const { nextTags, headers, ...restOptions } = options;
 
   const defaultHeaders: Record<string, string> = {
@@ -46,6 +144,10 @@ async function safeFetch<T>(
   };
 
   try {
+    // Resolved inside the try so a fail-closed configuration error is surfaced as a
+    // controlled error result instead of rejecting the caller.
+    const url = buildApiUrl(endpoint);
+
     const fetchOptions: RequestInit = {
       ...restOptions,
       headers: {

@@ -8,6 +8,7 @@ import {
   exchangeAuthCode,
   getAdminProjects,
   getCurrentUser,
+  getOAuthLoginUrl,
 } from "@/lib/api-client";
 import { ProjectsTab } from "@/components/admin/tabs/projects-tab";
 import { ManualProjectsTab } from "@/components/admin/tabs/manual-projects-tab";
@@ -132,8 +133,8 @@ export default function AdminPage() {
   };
 
   const handleOAuthLogin = () => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-    window.location.href = `${apiUrl}/api/auth/github/login`;
+    // Shared helper keeps the same-origin/absolute decision in one place.
+    window.location.href = getOAuthLoginUrl("github");
   };
 
   const handleLogout = () => {

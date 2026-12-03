@@ -1,8 +1,6 @@
 import React from "react";
 import Link from "next/link";
 import {
-  getPublicCemetery,
-  getPublicGraphData,
   getPublicProjects,
   getPublicReferences,
   getPublicSiteSettings,
@@ -22,7 +20,7 @@ export const dynamic = "force-dynamic";
  */
 function UnconfiguredSite({ unavailable }: { unavailable: boolean }) {
   return (
-    <div className="min-h-screen flex flex-col bg-[#07090e] text-[#f3f4f6] tech-grid-pattern">
+    <div className="flex flex-1 flex-col">
       <main className="flex-1 max-w-3xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-16 sm:py-24">
         <section className="rounded-2xl bg-[#0d121f] border border-[#1f293d] p-8 sm:p-10 space-y-5 shadow-xl">
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.18em] text-sky-300">
@@ -78,9 +76,8 @@ export default async function HomePage() {
     return <UnconfiguredSite unavailable={!settings} />;
   }
 
-  const [projects, graphData, references] = await Promise.all([
+  const [projects, references] = await Promise.all([
     getPublicProjects("APPROVED"),
-    getPublicGraphData(),
     getPublicReferences(),
   ]);
 
@@ -88,7 +85,6 @@ export default async function HomePage() {
     <HomeClient
       settings={settings}
       projects={projects}
-      graphData={graphData}
       references={references}
     />
   );

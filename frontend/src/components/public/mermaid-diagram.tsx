@@ -1,17 +1,16 @@
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
-import { AlertCircle, Code, Eye, RefreshCw } from "lucide-react";
+import { type ReactNode, useEffect, useId, useState } from "react";
+import { Code, Eye } from "lucide-react";
+import { useLocale } from "@/context/locale-context";
 
 interface MermaidDiagramProps {
   chart: string;
   title?: string;
   className?: string;
+  visualization?: ReactNode;
 }
 
-/**
- * Sanitizes generated SVG to eliminate script tags or inline handlers
- */
 function sanitizeSvg(svg: string): string {
   return svg
     .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, "")
@@ -21,158 +20,135 @@ function sanitizeSvg(svg: string): string {
 
 export function MermaidDiagram({
   chart,
-  title = "Diagrama de Arquitetura",
+  title,
   className = "",
+  visualization,
 }: MermaidDiagramProps) {
+  const { t, isEn } = useLocale();
   const [svgContent, setSvgContent] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
   const [isRendering, setIsRendering] = useState(true);
 
-  const uniqueId = useId().replace(/:/g, "mermaid_");
+  const uniqueId = useId().replace(/[^\w-]/g, "_");
+  const hasVisualization = Boolean(visualization);
+  const caption = title ?? t("project_detail.diagram_title");
 
   useEffect(() => {
-    let isCancelled = false;
+    if (hasVisualization) return;
+
+    let cancelled = false;
 
     async function renderChart() {
-      if (!chart || !chart.trim()) {
-        setError("Nenhum código de diagrama fornecido.");
-        setIsRendering(false);
-        return;
-      }
-
       setIsRendering(true);
       setError(null);
 
       try {
         const mermaid = (await import("mermaid")).default;
+        if (cancelled) return;
+
+        const tokens = getComputedStyle(document.body);
+        const background = tokens.getPropertyValue("--background").trim();
+        const card = tokens.getPropertyValue("--card").trim();
+        const foreground = tokens.getPropertyValue("--foreground").trim();
+        const border = tokens.getPropertyValue("--border").trim();
+        const muted = tokens.getPropertyValue("--muted").trim();
 
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
-          theme: "dark",
+          theme: "base",
+          look: "classic",
           darkMode: true,
-          fontFamily: "ui-monospace, monospace",
+          htmlLabels: false,
+          fontFamily: tokens.fontFamily,
           themeVariables: {
-            darkMode: true,
-            background: "#090d16",
-            primaryColor: "#0284c7",
-            primaryTextColor: "#f8fafc",
-            primaryBorderColor: "#38bdf8",
-            lineColor: "#64748b",
-            secondaryColor: "#1e293b",
-            tertiaryColor: "#0f172a",
+            background,
+            fontSize: "14px",
+            primaryColor: card,
+            primaryTextColor: foreground,
+            primaryBorderColor: border,
+            lineColor: muted,
+            textColor: foreground,
+            nodeBorder: border,
+            mainBkg: card,
+            edgeLabelBackground: background,
+          },
+          themeCSS: ".flowchart-link { stroke-width: 1.25px; } .node .label-container { filter: none; }",
+          flowchart: {
+            curve: "rounded",
+            diagramPadding: 16,
+            nodeSpacing: 22,
+            rankSpacing: 29,
+            padding: 12,
+            useMaxWidth: false,
           },
         });
 
-        const renderId = `${uniqueId}_${Date.now()}`;
-        const { svg } = await mermaid.render(renderId, chart.trim());
-
-        if (!isCancelled) {
-          setSvgContent(sanitizeSvg(svg));
-          setIsRendering(false);
-        }
-      } catch (err: any) {
-        if (!isCancelled) {
-          console.warn("Falha segura ao renderizar diagrama Mermaid:", err);
-          setError(
-            err?.message ||
-              "Sintaxe Mermaid inválida ou erro interno do motor de renderização."
-          );
-          setIsRendering(false);
-        }
+        const { svg } = await mermaid.render(`diagram_${uniqueId}_${Date.now()}`, chart.trim());
+        if (!cancelled) setSvgContent(sanitizeSvg(svg));
+      } catch (err: unknown) {
+        if (!cancelled) setError(err instanceof Error ? err.message : "");
+      } finally {
+        if (!cancelled) setIsRendering(false);
       }
     }
 
-    renderChart();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [chart, uniqueId]);
+    void renderChart();
+    return () => { cancelled = true; };
+  }, [chart, hasVisualization, uniqueId]);
 
   return (
-    <div
-      className={`rounded-xl bg-[#0f172a] border border-[#1f293d] overflow-hidden shadow-sm ${className}`}
-    >
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 bg-[#0a0f1d] px-3 py-2 border-b border-[#1f293d] sm:px-4">
-        <div className="flex min-w-0 items-center gap-2">
-          <span aria-hidden="true" className="w-2 h-2 shrink-0 rounded-full bg-sky-400" />
-          <p className="text-xs font-mono font-semibold text-slate-200 uppercase tracking-wider [overflow-wrap:anywhere]">
-            {title}
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => setShowSource(!showSource)}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded px-2.5 text-xs font-mono text-slate-300 transition-colors hover:bg-slate-800 hover:text-sky-300 focus-visible:outline focus-visible:outline-2 focus-visible:outline-sky-300"
-          title={showSource ? "Ocultar código fonte" : "Ver código fonte Mermaid"}
-        >
-          {showSource ? (
-            <>
-              <Eye className="w-3.5 h-3.5" />
-              <span>Ver Gráfico</span>
-            </>
-          ) : (
-            <>
-              <Code className="w-3.5 h-3.5" />
-              <span>Código Bruto</span>
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* Body */}
-      <div className="p-4 overflow-x-auto min-h-[140px] flex items-center justify-center">
+    <figure className={`grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2 rounded-lg border border-[var(--border)] bg-[var(--background)] ${className}`}>
+      <figcaption className="flex min-h-12 items-center py-2 pl-3 text-sm font-semibold text-[var(--foreground)] [overflow-wrap:anywhere] sm:pl-5">
+        {caption}
+      </figcaption>
+      <button
+        type="button"
+        onClick={() => setShowSource(!showSource)}
+        aria-controls={uniqueId}
+        className="mr-1 inline-flex min-h-11 items-center gap-2 rounded-sm px-2 text-sm font-medium text-[var(--muted)] transition-colors hover:text-[var(--foreground)] sm:mr-3"
+      >
         {showSource ? (
-          <div className="w-full">
-            <div className="text-xs font-mono text-slate-400 mb-2">
-              Código-fonte Mermaid:
-            </div>
-            <pre className="p-3 rounded-lg bg-[#050811] text-sky-300 font-mono text-xs overflow-x-auto border border-slate-800/80 whitespace-pre">
-              {chart}
-            </pre>
-          </div>
-        ) : isRendering ? (
-          <div className="flex items-center gap-2 text-xs font-mono text-slate-400 py-6">
-            <RefreshCw className="w-4 h-4 animate-spin text-sky-400" />
-            <span>Renderizando arquitetura com segurança...</span>
-          </div>
-        ) : error ? (
-          <div className="w-full p-4 rounded-lg bg-rose-950/20 border border-rose-900/40 text-left">
-            <div className="flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-rose-300">
-                  Não foi possível renderizar o diagrama de arquitetura
-                </p>
-                <p className="text-xs text-rose-400/80">
-                  {error}
-                </p>
-                <div className="pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowSource(true)}
-                    className="text-xs font-mono text-sky-400 hover:underline"
-                  >
-                    Exibir código-fonte Mermaid &rarr;
-                  </button>
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : svgContent ? (
-          <div
-            className="w-full flex justify-center [&>svg]:max-w-full [&>svg]:h-auto"
-            dangerouslySetInnerHTML={{ __html: svgContent }}
-          />
+          <>
+            <Eye aria-hidden="true" className="h-4 w-4" />
+            {isEn ? "View diagram" : "Ver diagrama"}
+          </>
         ) : (
-          <div className="text-xs font-mono text-slate-500 py-4">
-            Diagrama indisponível.
-          </div>
+          <>
+            <Code aria-hidden="true" className="h-4 w-4" />
+            {isEn ? "View source" : "Ver código"}
+          </>
         )}
+      </button>
+
+      <div id={uniqueId} className="col-span-2 min-w-0 border-t border-[var(--border)]">
+        {showSource ? (
+          <pre className="max-w-full overflow-x-auto p-4 font-mono text-xs leading-relaxed text-slate-300 sm:p-5" tabIndex={0} aria-label="Mermaid">
+            {chart}
+          </pre>
+        ) : visualization ?? (isRendering ? (
+          <p role="status" className="px-4 py-10 text-center text-sm text-[var(--muted)]">
+            {isEn ? "Loading diagram…" : "Carregando diagrama…"}
+          </p>
+        ) : error !== null ? (
+          <div role="status" className="space-y-2 p-4 text-sm text-[var(--muted)] sm:p-5">
+            <p className="font-semibold text-[var(--foreground)]">
+              {isEn ? "Could not render this diagram." : "Não foi possível renderizar o diagrama."}
+            </p>
+            {error && <p className="[overflow-wrap:anywhere]">{error}</p>}
+          </div>
+        ) : svgContent && (
+          <div
+            role="region"
+            aria-label={isEn ? "Diagram canvas" : "Área do diagrama"}
+            tabIndex={0}
+            className="overflow-x-auto rounded-b-lg focus-visible:outline-offset-[-2px]"
+          >
+            <div className="flex w-max min-w-full justify-center" dangerouslySetInnerHTML={{ __html: svgContent }} />
+          </div>
+        ))}
       </div>
-    </div>
+    </figure>
   );
 }

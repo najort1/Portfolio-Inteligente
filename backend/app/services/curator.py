@@ -11,6 +11,7 @@ from app.core.resolver import apply_ai_evaluation_to_project
 from app.models.project import Project
 from app.models.site_settings import SiteSettings, default_judge_config
 from app.models.sync_run import SyncRun
+from app.schemas.product_preview import JudgeProductPreview
 from app.services.context_extractor import ContextExtractor
 from app.services.github_client import GitHubClient
 from app.services.judge.base import BaseJudgeProvider
@@ -20,6 +21,42 @@ from app.services.judge.openai_compatible import OpenAICompatibleJudgeProvider
 from app.services.seed import sanitize_mermaid_diagram
 
 logger = logging.getLogger(__name__)
+
+
+def create_judge_provider(judge_config: Dict[str, Any]) -> BaseJudgeProvider:
+    if settings.ENVIRONMENT == "test":
+        return MockJudgeProvider()
+
+    provider = judge_config.get("ai_provider") or settings.AI_PROVIDER
+    if provider in ("openai_compatible", "openai"):
+        return OpenAICompatibleJudgeProvider(
+            base_url=judge_config.get("openai_base_url") or settings.OPENAI_COMPATIBLE_BASE_URL,
+            model=judge_config.get("openai_model") or settings.OPENAI_COMPATIBLE_MODEL,
+            api_key=judge_config.get("openai_api_key") or settings.OPENAI_COMPATIBLE_API_KEY,
+        )
+    if provider == "gemini" and settings.GEMINI_API_KEY:
+        return GeminiJudgeProvider(api_key=settings.GEMINI_API_KEY)
+    return MockJudgeProvider()
+
+
+def grounded_product_preview(
+    preview: JudgeProductPreview | None, repo_context: Dict[str, Any]
+) -> Dict[str, Any] | None:
+    """Accept only a quotation traceable to the model's sampled repository text."""
+    if preview is None:
+        return None
+
+    path = preview.source_path
+    samples = []
+    if path == repo_context.get("readme_path"):
+        samples.append(repo_context.get("readme_excerpt"))
+    for group in ("key_files", "code_samples"):
+        excerpts = repo_context.get(group)
+        if isinstance(excerpts, dict):
+            samples.append(excerpts.get(path))
+    if any(isinstance(sample, str) and preview.source_excerpt in " ".join(sample.split()) for sample in samples):
+        return preview.model_dump(exclude={"source_excerpt"})
+    return None
 
 
 async def trigger_frontend_revalidation(slugs: Optional[List[str]] = None) -> bool:
@@ -100,25 +137,7 @@ async def run_curation_sync(
         gh_client = github_client or GitHubClient()
         extractor = ContextExtractor(gh_client)
 
-        if not judge_provider:
-            # F1: Hermetic test isolation: always use MockJudgeProvider under test environment
-            if settings.ENVIRONMENT == "test":
-                judge_provider = MockJudgeProvider()
-            else:
-                ai_provider = judge_config.get("ai_provider") or settings.AI_PROVIDER
-                if ai_provider in ("openai_compatible", "openai"):
-                    base_url = judge_config.get("openai_base_url") or settings.OPENAI_COMPATIBLE_BASE_URL
-                    model = judge_config.get("openai_model") or settings.OPENAI_COMPATIBLE_MODEL
-                    api_key = judge_config.get("openai_api_key") or settings.OPENAI_COMPATIBLE_API_KEY
-                    judge_provider = OpenAICompatibleJudgeProvider(
-                        base_url=base_url,
-                        model=model,
-                        api_key=api_key,
-                    )
-                elif ai_provider == "gemini" and settings.GEMINI_API_KEY:
-                    judge_provider = GeminiJudgeProvider(api_key=settings.GEMINI_API_KEY)
-                else:
-                    judge_provider = MockJudgeProvider()
+        judge_provider = judge_provider or create_judge_provider(judge_config)
 
         # 3. List GitHub Repositories
         repos = await gh_client.list_user_repositories(settings.GITHUB_USERNAME)
@@ -215,13 +234,16 @@ async def run_curation_sync(
                 if eval_result.mermaid_diagram:
                     eval_result.mermaid_diagram = sanitize_mermaid_diagram(eval_result.mermaid_diagram)
 
+                preview = None
                 if eval_result.status == "APPROVED":
                     sync_run.repos_approved += 1
+                    preview = grounded_product_preview(eval_result.product_preview, context)
                 else:
                     sync_run.repos_rejected += 1
 
                 if not dry_run:
                     eval_dict = eval_result.model_dump()
+                    eval_dict["product_preview"] = preview
                     if existing_project:
                         apply_ai_evaluation_to_project(existing_project, eval_dict, telemetry)
                     else:
@@ -255,6 +277,8 @@ async def run_curation_sync(
                             ai_mermaid_diagram=eval_result.mermaid_diagram,
                             human_overrides={},
                         )
+                        if preview is not None:
+                            new_proj.ai_product_preview = preview
                         session.add(new_proj)
                     modified_slugs.append(repo_name)
             except Exception as repo_exc:

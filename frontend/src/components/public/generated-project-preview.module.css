@@ -1,0 +1,231 @@
+.product {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+
+.product[data-layout="hero"] {
+  gap: 14px;
+  padding: clamp(14px, 4cqw, 24px);
+}
+
+.title {
+  color: var(--preview-text);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.25;
+}
+
+.product[data-layout="hero"] .title {
+  font-size: clamp(18px, 4cqw, 24px);
+}
+
+.entries, .steps {
+  display: grid;
+  gap: 6px;
+}
+
+.entry, .steps li {
+  min-width: 0;
+}
+
+.label {
+  color: var(--preview-muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.value {
+  margin-top: 2px;
+  color: var(--preview-text);
+  font-size: 13px;
+  line-height: 1.37;
+}
+
+.product[data-layout="hero"] .label {
+  font-size: 13px;
+}
+
+.product[data-layout="hero"] .value {
+  font-size: 14px;
+}
+
+.workflow {
+  background-color: #0e1b2a;
+  background-image: radial-gradient(circle, #273c51 0.8px, transparent 0.8px);
+  background-size: 15px 15px;
+}
+
+.steps {
+  padding: 0;
+  list-style: none;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 26px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 5px 7px;
+  border: 1px solid #34516b;
+  border-radius: 6px;
+  background: #102437;
+}
+
+.workflow .label {
+  color: #ade3ff;
+}
+
+.stepIndex {
+  display: grid;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 4px;
+  background: #213d55;
+  color: #b7e5ff;
+  font: 600 11px/1 ui-monospace, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.dashboard {
+  background: radial-gradient(ellipse at 100% 0%, #183c3a, #101e2c 70%);
+}
+
+.dashboard .entries {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.dashboard .entry {
+  position: relative;
+  padding: 8px;
+  border: 1px solid #365450;
+  border-radius: 6px;
+  background: #172c33;
+}
+
+.dashboard .value {
+  color: #b7f3df;
+  font-size: 13px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.conversation {
+  background: radial-gradient(ellipse at 5% 105%, #153332, #102131 70%);
+}
+
+.conversation .entry {
+  justify-self: start;
+  width: fit-content;
+  max-width: 95%;
+  padding: 5px 9px;
+  border: 1px solid #315268;
+  border-radius: 8px 8px 8px 2px;
+  background: #142b40;
+}
+
+.conversation .entry:nth-child(even) {
+  justify-self: end;
+  border-color: #366057;
+  border-radius: 8px 8px 2px 8px;
+  background: #1a3438;
+}
+
+.terminal {
+  background: #09131d;
+}
+
+.terminal .title {
+  color: #addfff;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.terminal .entries {
+  gap: 0;
+  padding: 2px 0 2px 10px;
+  border-left: 2px solid #5480a1;
+}
+
+.terminal .entry {
+  padding: 4px 0;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.terminal .label {
+  color: #9be4c4;
+}
+
+.terminal .value {
+  color: #d4e7f8;
+}
+
+.workspace {
+  background: linear-gradient(120deg, #152840, #0c1927);
+}
+
+.workspace .entries {
+  border: 1px solid #374d68;
+  border-left: 6px solid #3b5874;
+  border-radius: 6px;
+  gap: 0;
+  background: #102233;
+}
+
+.workspace .entry {
+  padding: 6px 8px;
+}
+
+.workspace .entry + .entry {
+  border-top: 1px solid #30465f;
+}
+
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+  margin-top: auto;
+  padding-top: 4px;
+  color: var(--preview-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.source code {
+  color: #b9e5ff;
+}
+
+@container (min-width: 430px) {
+  .product[data-layout="hero"] .entries, .product[data-layout="hero"] .steps {
+    gap: 10px;
+  }
+
+  .product[data-layout="hero"] .steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .product[data-layout="hero"] .steps > li:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .workspace[data-layout="hero"] .entries,
+  .terminal[data-layout="hero"] .entries {
+    gap: 0;
+  }
+}
+
+@container (min-width: 576px) {
+  .product[data-layout] .steps:has(> li:nth-child(3):last-child) {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .product[data-layout="hero"] .steps > li:nth-child(3):last-child {
+    grid-column: auto;
+  }
+}

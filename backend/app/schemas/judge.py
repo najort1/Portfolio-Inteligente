@@ -1,6 +1,7 @@
 from typing import List, Literal, Optional
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ValidationError, field_validator, model_validator
 
+from app.schemas.product_preview import JudgeProductPreview
 from app.schemas.project import BusinessCopySchema, TechnicalCopySchema
 
 
@@ -22,6 +23,7 @@ class RepoContext(BaseModel):
     key_files: dict = Field(default_factory=dict)
     code_samples: dict = Field(default_factory=dict)
     readme_excerpt: Optional[str] = None
+    readme_path: Optional[str] = None
 
 
 class JudgeEvaluationSchema(BaseModel):
@@ -34,6 +36,18 @@ class JudgeEvaluationSchema(BaseModel):
     business_copy: BusinessCopySchema
     technical_copy: TechnicalCopySchema
     mermaid_diagram: Optional[str] = Field(default=None, description="Valid Mermaid.js architecture diagram")
+    product_preview: JudgeProductPreview | None = None
+
+    @field_validator("product_preview", mode="before")
+    @classmethod
+    def validate_optional_preview(cls, value: object) -> JudgeProductPreview | None:
+        # An unusable preview must not discard the independent repository evaluation.
+        if value is None:
+            return None
+        try:
+            return JudgeProductPreview.model_validate(value)
+        except ValidationError:
+            return None
 
     @model_validator(mode="after")
     def validate_approval_consistency(self) -> "JudgeEvaluationSchema":

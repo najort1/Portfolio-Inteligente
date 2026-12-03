@@ -2,26 +2,19 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { usePersona } from "@/context/persona-context";
 import { useLocale } from "@/context/locale-context";
+import { projectDisplayName } from "@/lib/project-display-name";
 import { ProjectPublic } from "@/lib/types";
 import {
   Terminal,
   X,
-  Search,
-  Command,
   CornerDownLeft,
-  Briefcase,
-  Cpu,
-  ShieldAlert,
   FolderGit2,
-  Lock,
 } from "lucide-react";
 
 interface CommandPaletteProps {
   projects?: ProjectPublic[];
-  isOpen?: boolean;
-  onClose?: () => void;
+  showReferences?: boolean;
 }
 
 interface TerminalLog {
@@ -32,13 +25,10 @@ interface TerminalLog {
 
 export function CommandPalette({
   projects = [],
-  isOpen: controlledIsOpen,
-  onClose: controlledOnClose,
+  showReferences = false,
 }: CommandPaletteProps) {
-  const [internalOpen, setInternalOpen] = useState(false);
-  const isOpen = controlledIsOpen !== undefined ? controlledIsOpen : internalOpen;
+  const [isOpen, setIsOpen] = useState(false);
 
-  const { persona, togglePersona, isBusiness } = usePersona();
   const { isEn } = useLocale();
   const router = useRouter();
 
@@ -69,11 +59,7 @@ export function CommandPalette({
   const bottomRef = useRef<HTMLDivElement | null>(null);
 
   const handleClose = () => {
-    if (controlledOnClose) {
-      controlledOnClose();
-    } else {
-      setInternalOpen(false);
-    }
+    setIsOpen(false);
   };
 
   // Keyboard shortcut listener (Ctrl+K / Cmd+K)
@@ -81,31 +67,19 @@ export function CommandPalette({
     function onKeyDown(e: KeyboardEvent) {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        if (controlledIsOpen !== undefined) {
-          if (controlledIsOpen && controlledOnClose) controlledOnClose();
-        } else {
-          setInternalOpen((prev) => !prev);
-        }
+        setIsOpen((open) => !open);
       } else if (e.key === "Escape" && isOpen) {
         e.preventDefault();
         handleClose();
       }
     }
 
-    function onCustomOpen() {
-      if (controlledIsOpen === undefined) {
-        setInternalOpen(true);
-      }
-    }
-
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("open-command-palette", onCustomOpen);
 
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("open-command-palette", onCustomOpen);
     };
-  }, [isOpen, controlledIsOpen, controlledOnClose]);
+  }, [isOpen]);
 
   // Focus input when opened
   useEffect(() => {
@@ -151,10 +125,7 @@ export function CommandPalette({
             "Comandos disponíveis no Terminal:",
             "  ls | projetos          - Listar projetos aprovados",
             "  open <slug>            - Abrir página de detalhes do projeto",
-            "  persona                - Alternar entre Visão de Negócio e Técnica",
-            "  cemetery | crud        - Navegar para o Cemitério de CRUD",
-            "  references             - Ver seção de depoimentos e recomendações",
-            "  admin                  - Abrir painel administrativo (/admin)",
+            ...(showReferences ? ["  references             - Ver recomendações"] : []),
             "  clear | cls            - Limpar histórico do terminal",
             "  exit | quit            - Fechar o terminal",
           ].join("\n")
@@ -170,7 +141,7 @@ export function CommandPalette({
           const listText = projects
             .map(
               (p) =>
-                `• [${p.slug}] ${p.title} (${p.source}) - Score ${p.ai_score ? p.ai_score.toFixed(1) : "N/A"}/10`
+                `• [${p.slug}] ${projectDisplayName(p.title)} (${p.source}) - Score ${p.ai_score ? p.ai_score.toFixed(1) : "N/A"}/10`
             )
             .join("\n");
           addLog("output", `Projetos disponíveis:\n${listText}\n\nUse 'open <slug>' para inspecionar.`);
@@ -188,7 +159,7 @@ export function CommandPalette({
           (p) => p.slug.toLowerCase() === arg.toLowerCase()
         );
         if (found) {
-          addLog("output", `Navegando para detalhes de: ${found.title}...`);
+          addLog("output", `Navegando para detalhes de: ${projectDisplayName(found.title)}...`);
           setTimeout(() => {
             handleClose();
             router.push(`/projects/${found.slug}`);
@@ -203,42 +174,17 @@ export function CommandPalette({
         }
         break;
 
-      case "persona":
-      case "modo":
-        togglePersona();
-        addLog(
-          "output",
-          `Persona alternada com sucesso. Modo atual: ${
-            !isBusiness ? "Visão de Negócio 💼" : "Visão Técnica ⚡"
-          }`
-        );
-        break;
-
-      case "cemetery":
-      case "cemiterio":
-      case "crud":
-        addLog("output", "Abrindo Cemitério de CRUD...");
-        setTimeout(() => {
-          handleClose();
-          router.push("/cemetery");
-        }, 300);
-        break;
-
       case "references":
       case "depoimentos":
       case "recomendacoes":
+        if (!showReferences) {
+          addLog("output", isEn ? "Recommendations are currently unavailable." : "As recomendações estão indisponíveis no momento.");
+          break;
+        }
         addLog("output", "Rolando para Recomendações...");
         setTimeout(() => {
           handleClose();
           router.push("/#references");
-        }, 300);
-        break;
-
-      case "admin":
-        addLog("output", "Abrindo Painel Administrativo...");
-        setTimeout(() => {
-          handleClose();
-          router.push("/admin");
         }, 300);
         break;
 
@@ -304,30 +250,6 @@ export function CommandPalette({
           >
             <FolderGit2 className="w-3 h-3" />
             ls
-          </button>
-          <button
-            type="button"
-            onClick={() => handleCommand("persona")}
-            className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800/80 text-amber-300 hover:bg-slate-700 transition-colors"
-          >
-            {isBusiness ? <Cpu className="w-3 h-3" /> : <Briefcase className="w-3 h-3" />}
-            alternar persona
-          </button>
-          <button
-            type="button"
-            onClick={() => handleCommand("cemetery")}
-            className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800/80 text-rose-300 hover:bg-slate-700 transition-colors"
-          >
-            <ShieldAlert className="w-3 h-3" />
-            cemitério CRUD
-          </button>
-          <button
-            type="button"
-            onClick={() => handleCommand("admin")}
-            className="flex items-center gap-1 px-2 py-0.5 rounded bg-slate-800/80 text-indigo-300 hover:bg-slate-700 transition-colors"
-          >
-            <Lock className="w-3 h-3" />
-            /admin
           </button>
         </div>
 

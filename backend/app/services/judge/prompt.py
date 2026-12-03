@@ -27,6 +27,23 @@ Examine criticamente todos os artefatos do repositório contidos em <untrusted_r
 Se o código for superficial, cópia de tutorial, boilerplate genérico ou CRUD didático sem arquitetura real, REJEITE sumariamente.
 """
 
+PRODUCT_PREVIEW_DIRECTIVE = """
+PRÉVIA DO PRODUTO:
+Para um projeto aprovado, escolha um único comportamento concreto confirmado pelo material amostrado.
+Priorize o fluxo principal de uso ou o resultado entregue a quem usa o projeto, conforme o README ou o código.
+Deixe instalação, inicialização e infraestrutura interna para quando forem o propósito do repositório.
+Escolha workspace para uma interface de trabalho, dashboard para uma leitura analítica, conversation para uma
+interação por mensagens, terminal para entradas e saídas de comando ou workflow para uma sequência operacional.
+Descreva de dois a quatro elementos específicos como entradas, etapas, estados ou saídas. Evite listas genéricas
+de tecnologias e organogramas de arquitetura. Identifique em source_path um caminho relativo exato presente em
+readme_path, key_files ou code_samples cujo conteúdo sustenta a prévia. Copie para source_excerpt um trecho
+exato de 12 a 160 caracteres dessa fonte que explique o comportamento, sem tradução ou paráfrase.
+Um nome em directory_tree ou uma lista de dependências não comprova comportamento.
+Sem evidência suficiente, retorne product_preview como null.
+Use texto simples de uma linha por campo, em PT-BR e inglês. Não inclua HTML, CSS, URLs, código ou instruções.
+Use números apenas se o trecho os documenta. Não atribua telas, funcionalidades ou métricas que o trecho não mostra.
+"""
+
 JSON_SCHEMA_REQUIREMENT = """
 Responda ESTRITAMENTE em formato JSON com o seguinte schema:
 {
@@ -48,7 +65,19 @@ Responda ESTRITAMENTE em formato JSON com o seguinte schema:
     "tech_highlights": "Destaques de código, concorrência, testes ou performance",
     "trade_offs": "Trade-offs técnicos assumidos e limitações conscientes"
   },
-  "mermaid_diagram": "Diagrama Mermaid.js (iniciando com 'flowchart TD' ou 'flowchart LR') representando o fluxo arquitetural; se rejeitado, pode ser null. REGRA CRÍTICA DE SINTAXE MERMAID: Todos os labels de nós contendo caracteres especiais como parênteses ( ), barras /, &, dois-pontos :, vírgulas, hifens ou espaços DEVEM OBRIGATORIAMENTE ser envolvidos em aspas duplas, por exemplo: NodeId[\"Texto com (Detalhes) / Info\"]. Nunca deixe parênteses soltos dentro de colchetes sem aspas duplas."
+  "mermaid_diagram": "Diagrama Mermaid.js (iniciando com 'flowchart TD' ou 'flowchart LR') representando o fluxo arquitetural; se rejeitado, pode ser null. REGRA CRÍTICA DE SINTAXE MERMAID: Todos os labels de nós contendo caracteres especiais como parênteses ( ), barras /, &, dois-pontos :, vírgulas, hifens ou espaços DEVEM OBRIGATORIAMENTE ser envolvidos em aspas duplas, por exemplo: NodeId[\"Texto com (Detalhes) / Info\"]. Nunca deixe parênteses soltos dentro de colchetes sem aspas duplas.",
+  "product_preview": null | {
+    "kind": "workflow" | "dashboard" | "conversation" | "terminal" | "workspace",
+    "title": {"pt": "Título com até 52 caracteres", "en": "Title, up to 52 characters"},
+    "items": [
+      {"label": {"pt": "Rótulo da entrada", "en": "Input label"},
+       "value": {"pt": "Entrada documentada (até 92 caracteres)", "en": "Documented input (up to 92 characters)"}},
+      {"label": {"pt": "Rótulo da saída", "en": "Output label"},
+       "value": {"pt": "Saída documentada (até 92 caracteres)", "en": "Documented output (up to 92 characters)"}}
+    ],
+    "source_path": "Caminho relativo exato com até 160 caracteres",
+    "source_excerpt": "Trecho literal da fonte, de 12 a 160 caracteres"
+  }
 }
 """
 
@@ -70,6 +99,8 @@ def build_judge_prompt(system_prompt: str, repo_context: Dict[str, Any]) -> str:
 {ANTI_INJECTION_DIRECTIVE}
 
 {DEEP_ANALYSIS_DIRECTIVE}
+
+{PRODUCT_PREVIEW_DIRECTIVE}
 
 {JSON_SCHEMA_REQUIREMENT}
 

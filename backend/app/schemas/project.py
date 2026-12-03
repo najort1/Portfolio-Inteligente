@@ -3,6 +3,8 @@ import uuid
 from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, Field
 
+from app.schemas.product_preview import ProductPreviewSchema
+
 
 class BusinessCopySchema(BaseModel):
     pitch: str
@@ -39,6 +41,7 @@ class ProjectPublicResponse(BaseModel):
     business_copy: Optional[Dict[str, Any]] = None
     technical_copy: Optional[Dict[str, Any]] = None
     mermaid_diagram: Optional[str] = None
+    product_preview: ProductPreviewSchema | None = None
     demo_url: Optional[str] = None
     outcome_metrics: List[Dict[str, Any]] = Field(default_factory=list)
     translations: Dict[str, Any] = Field(default_factory=dict)
@@ -75,6 +78,7 @@ class ProjectAdminResponse(ProjectPublicResponse):
     ai_business_copy: Optional[Dict[str, Any]] = None
     ai_technical_copy: Optional[Dict[str, Any]] = None
     ai_mermaid_diagram: Optional[str] = None
+    ai_product_preview: ProductPreviewSchema | None = None
     human_overrides: Dict[str, Any] = Field(default_factory=dict)
 
     model_config = {"from_attributes": True}

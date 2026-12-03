@@ -7,11 +7,13 @@ from sqlalchemy import (
     DateTime,
     Float,
     Integer,
+    JSON,
     String,
     Text,
     Uuid,
     func,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base, JSON_VARIANT
@@ -122,6 +124,10 @@ class Project(Base):
     )
     ai_mermaid_diagram: Mapped[Optional[str]] = mapped_column(
         Text,
+        nullable=True,
+    )
+    ai_product_preview: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSON(none_as_null=True).with_variant(JSONB(none_as_null=True), "postgresql"),
         nullable=True,
     )
     demo_url: Mapped[Optional[str]] = mapped_column(

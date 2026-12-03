@@ -1,192 +1,183 @@
 "use client";
 
-import React from "react";
 import Link from "next/link";
-import { ProjectCemetery } from "@/lib/types";
-import { Navbar } from "@/components/public/navbar";
-import { Reveal } from "@/components/ui/reveal";
+import { ArrowLeft, ChevronDown, ExternalLink } from "lucide-react";
 import { useLocale } from "@/context/locale-context";
-import {
-  ShieldAlert,
-  ArrowLeft,
-  Skull,
-  ExternalLink,
-  Flame,
-  AlertTriangle,
-  Github,
-} from "lucide-react";
+import type { ProjectCemetery } from "@/lib/types";
+import { getArchiveSummary } from "./cemetery-copy";
 
-interface CemeteryClientProps {
-  rejectedProjects: ProjectCemetery[];
-  ownerName?: string;
-}
+const VISIBLE_TAGS = 3;
 
-export function CemeteryClient({ rejectedProjects, ownerName }: CemeteryClientProps) {
-  const { t } = useLocale();
+export function CemeteryClient({ rejectedProjects }: { rejectedProjects: ProjectCemetery[] }) {
+  const { locale, isEn, t } = useLocale();
+  const scoreFormat = new Intl.NumberFormat(locale, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#07090e] text-[#f3f4f6] tech-grid-pattern selection:bg-rose-500/30 selection:text-white">
-      <Navbar ownerName={ownerName} />
+    <main className="mx-auto w-full max-w-5xl px-4 pb-20 pt-10 sm:px-6 sm:pt-14 lg:px-8">
+      <header className="mb-12 sm:mb-16">
+        <Link
+          href="/#projects"
+          className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[var(--muted)] transition-colors hover:text-[var(--primary)]"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          {isEn ? "Back to projects" : "Voltar aos projetos"}
+        </Link>
+        <p className="mt-6 flex items-center gap-3 text-sm font-semibold text-[var(--primary)] sm:mt-8">
+          <span aria-hidden="true" className="h-px w-7 bg-current" />
+          {isEn ? "Archive of technical growth" : "Arquivo de evolução técnica"}
+        </p>
+        <h1 className="mt-3 text-[2.5rem] font-bold leading-[1.08] tracking-tight text-foreground sm:text-5xl">
+          {t("cemetery.title")}
+        </h1>
+        <p className="mt-4 max-w-xl text-base leading-relaxed text-[var(--muted)] sm:text-lg">
+          {isEn
+            ? "A look back at projects outside the main selection, with the original reviews and what I’d change today."
+            : "Uma retrospectiva dos projetos que ficaram fora da seleção principal, com os pareceres originais e o que eu mudaria hoje."}
+        </p>
+      </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 space-y-12">
-        {/* Navigation Back */}
-        <div>
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-xs font-mono text-slate-400 hover:text-rose-400 transition-colors py-1 px-2.5 rounded-lg hover:bg-slate-800/50"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>{t("project_detail.back")}</span>
-          </Link>
-        </div>
+      <section aria-labelledby="archive-repositories">
+        <h2 id="archive-repositories" className="mb-4 text-2xl font-semibold tracking-tight text-foreground sm:mb-5 sm:text-[1.75rem]">
+          {isEn ? "Archived repositories" : "Repositórios arquivados"}{" "}
+          <span className="ml-1 text-sm font-medium tabular-nums text-[var(--muted)]">
+            ({rejectedProjects.length})
+          </span>
+        </h2>
 
-        {/* Cemetery Header */}
-        <Reveal direction="down" delay={50}>
-          <section className="relative rounded-3xl bg-gradient-to-b from-rose-950/40 via-[#0d121f] to-[#07090e] border border-rose-900/50 p-6 sm:p-12 space-y-5 overflow-hidden shadow-2xl">
-            <div className="absolute top-0 right-0 w-96 h-96 bg-rose-600/10 rounded-full blur-[100px] pointer-events-none" />
+        {rejectedProjects.length === 0 ? (
+          <p className="text-base text-[var(--muted)]">
+            {isEn ? "There are no archived repositories yet." : "Ainda não há repositórios arquivados."}
+          </p>
+        ) : (
+          <ul role="list" className="ml-1 space-y-2 border-l border-border sm:space-y-3">
+            {rejectedProjects.map((project) => {
+              const id = `archive-${project.id}`;
+              const summary = getArchiveSummary(project, locale);
+              const justification = project.technical_justification?.trim();
+              const roast = project.rejection_roast?.trim();
+              const stack = [...new Set(project.detected_stack.map((item) => item.trim()).filter(Boolean))];
+              const hiddenTags = Math.max(0, stack.length - VISIBLE_TAGS);
 
-            <div className="flex items-center gap-3.5">
-              <div className="p-3.5 rounded-2xl bg-rose-950/90 border border-rose-800 text-rose-400 shadow-xl">
-                <Skull className="w-7 h-7 animate-pulse" />
-              </div>
-              <div>
-                <div className="text-[11px] font-mono text-rose-400 uppercase tracking-widest font-bold">
-                  {t("cemetery.section_tag")}
-                </div>
-                <h1 className="text-3xl sm:text-5xl font-extrabold text-white tracking-tight">
-                  {t("cemetery.title")}
-                </h1>
-              </div>
-            </div>
-
-            <p className="text-sm sm:text-base text-slate-300 max-w-3xl leading-relaxed">
-              {t("cemetery.subtitle")}
-            </p>
-
-            <div className="flex flex-wrap items-center gap-5 text-xs font-mono text-rose-300/80 pt-2 border-t border-rose-900/40">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping" />
-                {t("cemetery.criteria_1")}
-              </span>
-              <span>&bull; {t("cemetery.criteria_2")}</span>
-              <span>&bull; {t("cemetery.criteria_3")} {rejectedProjects.length} repos</span>
-            </div>
-          </section>
-        </Reveal>
-
-        {/* Repositories List */}
-        <Reveal direction="up" delay={150}>
-          <section className="space-y-6">
-            <div className="flex items-center justify-between border-b border-[#1f293d] pb-4">
-              <h2 className="text-xl font-bold text-white tracking-tight flex items-center gap-2">
-                <ShieldAlert className="w-5 h-5 text-rose-400" />
-                <span>{t("cemetery.rejected_count")} ({rejectedProjects.length})</span>
-              </h2>
-              <span className="text-xs font-mono text-slate-500">
-                {t("cemetery.sort_by")}
-              </span>
-            </div>
-
-            {rejectedProjects.length === 0 ? (
-              <div className="p-16 text-center rounded-3xl bg-[#0d121f] border border-[#1f293d] space-y-3">
-                <Skull className="w-10 h-10 text-slate-600 mx-auto" />
-                <h3 className="text-base font-bold text-slate-300">
-                  {t("cemetery.empty_title")}
-                </h3>
-                <p className="text-xs text-slate-500 max-w-sm mx-auto">
-                  {t("cemetery.empty_desc")}
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {rejectedProjects.map((proj) => (
-                  <article
-                    key={proj.id}
-                    className="rounded-2xl bg-[#0d121f] border border-rose-900/30 hover:border-rose-700/60 p-6 sm:p-7 flex flex-col justify-between space-y-6 transition-all duration-300 shadow-xl shadow-black/50 hover:-translate-y-1"
-                  >
-                    <div className="space-y-4">
-                      {/* Top Row: Score & Badges */}
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[11px] font-mono font-bold px-3 py-1 rounded-lg bg-rose-950/90 border border-rose-800 text-rose-300 flex items-center gap-1.5 shadow-md">
-                          <Skull className="w-3.5 h-3.5" />
-                          <span>Score {proj.ai_score !== null && proj.ai_score !== undefined ? proj.ai_score.toFixed(1) : "0.0"}/10 &bull; REJEITADO</span>
+              return (
+                <li key={project.id} className="pl-3 sm:pl-5">
+                  <details className="group/entry rounded-lg open:bg-[var(--card)]">
+                    <summary
+                      aria-labelledby={`${id}-title`}
+                      aria-describedby={`${id}-context ${id}-reason`}
+                      className="relative grid cursor-pointer list-none grid-cols-[minmax(0,1fr)_2rem] items-start gap-x-3 gap-y-2 rounded-lg px-2 py-3.5 transition-colors hover:bg-[var(--card)] focus-visible:outline-offset-0 sm:grid-cols-[minmax(0,1fr)_minmax(0,14rem)_2rem] sm:gap-x-5 sm:px-4 sm:py-4 [&::-webkit-details-marker]:hidden"
+                    >
+                      <span aria-hidden="true" className="absolute -left-[17px] top-6 size-2 rounded-full border border-[var(--muted)] bg-[var(--background)] group-open/entry:border-[var(--primary)] group-open/entry:bg-[var(--primary)] sm:-left-[25px] sm:top-7" />
+                      <span className="col-start-1 row-start-1 min-w-0">
+                        <span id={`${id}-title`} className="block text-xl font-semibold leading-snug tracking-tight text-foreground [overflow-wrap:anywhere] sm:text-[1.375rem]">
+                          {project.title}
                         </span>
+                        <span id={`${id}-context`} className="mt-1 block text-base leading-normal text-foreground [overflow-wrap:anywhere]">
+                          {summary.context}
+                        </span>
+                        <span id={`${id}-reason`} className="mt-0.5 block text-sm leading-relaxed text-[var(--muted)] [overflow-wrap:anywhere]">
+                          {summary.reasonLabel} <span lang={summary.reasonLanguage}>{summary.reason}</span>
+                        </span>
+                      </span>
 
-                        {proj.primary_language && (
-                          <span className="text-[11px] font-mono px-2.5 py-0.5 rounded-md bg-slate-800 text-slate-400">
-                            {proj.primary_language}
-                          </span>
+                      {stack.length > 0 && (
+                        <span className="col-start-1 row-start-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[0.8125rem] leading-relaxed text-[var(--muted)] sm:col-start-2 sm:row-start-1 sm:self-center sm:justify-end">
+                          {stack.slice(0, VISIBLE_TAGS).map((item) => (
+                            <span key={item} className="[overflow-wrap:anywhere]">{item}</span>
+                          ))}
+                          {hiddenTags > 0 && (
+                            <span className="tabular-nums">
+                              <span aria-hidden="true">+{hiddenTags}</span>
+                              <span className="sr-only">
+                                {isEn ? `${hiddenTags} more technologies` : `Mais ${hiddenTags} tecnologias`}
+                              </span>
+                            </span>
+                          )}
+                        </span>
+                      )}
+
+                      <span aria-hidden="true" className="col-start-2 row-start-1 flex size-8 items-center justify-center rounded-full bg-transparent text-[var(--muted)] transition-colors group-hover/entry:text-[var(--primary)] group-open/entry:bg-sky-400/10 group-open/entry:text-[var(--primary)] sm:col-start-3 sm:self-center">
+                        <ChevronDown className="size-5 transition-transform group-open/entry:rotate-180" />
+                      </span>
+                    </summary>
+
+                    <div className="space-y-6 px-3 pb-5 pt-2 sm:px-5 sm:pb-6">
+                      {summary.reflection && (
+                        <dl className="grid grid-cols-1 gap-4 border-l border-[var(--primary)] pl-3 sm:grid-cols-2 sm:gap-6 sm:pl-4">
+                          <div>
+                            <dt className="font-semibold text-foreground">{isEn ? "Lesson" : "Aprendizado"}</dt>
+                            <dd className="mt-1 text-base leading-relaxed text-[var(--muted)]">{summary.reflection.lesson}</dd>
+                          </div>
+                          <div>
+                            <dt className="font-semibold text-foreground">{isEn ? "What I’d change today" : "O que eu mudaria hoje"}</dt>
+                            <dd className="mt-1 text-base leading-relaxed text-[var(--muted)]">{summary.reflection.nextVersion}</dd>
+                          </div>
+                        </dl>
+                      )}
+
+                      <div className="max-w-prose space-y-4">
+                        <section>
+                          <h3 className="mb-1 text-sm font-semibold text-foreground">
+                            {isEn ? "Original technical review" : "Parecer técnico original"}
+                          </h3>
+                          <p lang={justification ? summary.sourceLanguage : undefined} className="whitespace-pre-line text-sm leading-relaxed text-[var(--muted)] [overflow-wrap:anywhere] sm:text-[0.9375rem]">
+                            {justification || (isEn ? "No technical review was recorded." : "Não há parecer técnico registrado.")}
+                          </p>
+                        </section>
+
+                        {roast && (
+                          <details className="group/comment">
+                            <summary className="inline-flex min-h-11 cursor-pointer list-none items-center gap-2 rounded text-sm font-medium text-[var(--muted)] hover:text-foreground [&::-webkit-details-marker]:hidden">
+                              <ChevronDown aria-hidden="true" className="size-4 transition-transform group-open/comment:rotate-180" />
+                              {isEn ? "Read the original reviewer comment" : "Ler o comentário original da avaliação"}
+                            </summary>
+                            <blockquote lang={summary.sourceLanguage} className="mt-1 whitespace-pre-line border-l border-border pl-3 text-sm leading-relaxed text-[var(--muted)] [overflow-wrap:anywhere] sm:text-[0.9375rem]">
+                              {roast}
+                            </blockquote>
+                          </details>
                         )}
-                      </div>
 
-                      {/* Title & Github link */}
-                      <div className="space-y-1.5">
-                        <h3 className="text-xl font-bold text-white">
-                          {proj.title}
-                        </h3>
-                        {proj.github_repo_name && (
-                          <div className="text-xs font-mono text-slate-400 flex items-center gap-2">
-                            <Github className="w-3.5 h-3.5 text-slate-500" />
-                            <span>{proj.github_repo_name}</span>
-                            {proj.github_repo_url && (
+                        {hiddenTags > 0 && (
+                          <section>
+                            <h3 className="mb-1 text-sm font-semibold text-foreground">
+                              {isEn ? "All detected technologies" : "Todas as tecnologias detectadas"}
+                            </h3>
+                            <p className="text-sm leading-relaxed text-[var(--muted)] [overflow-wrap:anywhere]">
+                              {stack.join(", ")}
+                            </p>
+                          </section>
+                        )}
+
+                        {(project.github_repo_url || project.github_repo_name || project.ai_score != null) && (
+                          <div className="flex flex-wrap items-center gap-x-5 text-sm text-[var(--muted)]">
+                            {project.github_repo_url ? (
                               <a
-                                href={proj.github_repo_url}
+                                href={project.github_repo_url}
                                 target="_blank"
                                 rel="noreferrer"
-                                className="text-sky-400 hover:underline inline-flex items-center gap-0.5"
+                                className="inline-flex min-h-11 max-w-full items-center gap-1.5 rounded font-medium text-foreground underline decoration-[var(--muted)] underline-offset-4 hover:decoration-current"
                               >
-                                <span>{t("cemetery.view_repo")}</span>
-                                <ExternalLink className="w-3 h-3" />
+                                <span className="min-w-0 [overflow-wrap:anywhere]">
+                                  {project.github_repo_name || t("cemetery.view_repo")}
+                                </span>
+                                <ExternalLink className="size-3.5 shrink-0" aria-hidden="true" />
                               </a>
+                            ) : project.github_repo_name && (
+                              <span className="[overflow-wrap:anywhere]">{project.github_repo_name}</span>
+                            )}
+                            {project.ai_score != null && (
+                              <span>{isEn ? "Review score" : "Nota da avaliação"} {scoreFormat.format(project.ai_score)}/10</span>
                             )}
                           </div>
                         )}
                       </div>
-
-                      {/* Technical Justification */}
-                      <div className="space-y-2 p-4 rounded-xl bg-[#070a12] border border-slate-800/80 shadow-inner">
-                        <div className="flex items-center gap-1.5 text-slate-400 text-[11px] font-mono font-semibold uppercase">
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
-                          <span>{t("cemetery.justification_title")}</span>
-                        </div>
-                        <p className="text-xs text-slate-300 leading-relaxed">
-                          {proj.technical_justification ||
-                            "Repositório identificado como boilerplate genérico ou CRUD convencional sem diferenciais arquiteturais comprovados."}
-                        </p>
-                      </div>
-
-                      {/* Rejection Roast */}
-                      {proj.rejection_roast && (
-                        <div className="space-y-2 p-4 rounded-xl bg-rose-950/20 border border-rose-900/40 shadow-inner">
-                          <div className="flex items-center gap-1.5 text-rose-400 text-[11px] font-mono font-semibold uppercase">
-                            <Flame className="w-3.5 h-3.5 text-rose-500" />
-                            <span>{t("cemetery.roast_title")}</span>
-                          </div>
-                          <p className="text-xs text-rose-200/90 leading-relaxed italic border-l-2 border-rose-500/40 pl-2.5">
-                            &ldquo;{proj.rejection_roast}&rdquo;
-                          </p>
-                        </div>
-                      )}
                     </div>
-
-                    {/* Stack */}
-                    <div className="pt-3 border-t border-[#1f293d] flex flex-wrap gap-1.5">
-                      {proj.detected_stack.map((t) => (
-                        <span
-                          key={t}
-                          className="text-[10px] font-mono px-2 py-0.5 rounded bg-slate-800/60 text-slate-400 border border-slate-700/50"
-                        >
-                          {t}
-                        </span>
-                      ))}
-                    </div>
-                  </article>
-                ))}
-              </div>
-            )}
-          </section>
-        </Reveal>
-      </main>
-    </div>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </main>
   );
 }

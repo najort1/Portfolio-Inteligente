@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { PersonaProvider } from "@/context/persona-context";
 import { LocaleProvider } from "@/context/locale-context";
 import { getPublicSiteSettings } from "@/lib/api-client";
 import { PORTFOLIO_PREVIEW } from "@/lib/portfolio-brand";
@@ -78,10 +77,8 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="pt-BR">
-      <body className="antialiased min-h-screen bg-[#07090e] text-[#f3f4f6]">
-        <PersonaProvider>
-          <LocaleProvider>{children}</LocaleProvider>
-        </PersonaProvider>
+      <body className="min-h-screen bg-background text-foreground antialiased">
+        <LocaleProvider>{children}</LocaleProvider>
       </body>
     </html>
   );

@@ -1,0 +1,23 @@
+.hero {
+  position: relative;
+  isolation: isolate;
+}
+
+.hero::before {
+  position: absolute;
+  z-index: -1;
+  inset: -2.75rem -1rem -1rem;
+  background: radial-gradient(ellipse at 49% 20%, #1e75c533, transparent 64%);
+  mask-image: radial-gradient(ellipse at 50% 52%, #000 24%, transparent 74%);
+  content: "";
+  pointer-events: none;
+}
+
+@media (min-width: 64rem) {
+  .hero::before {
+    inset: -3rem 9% -1.75rem -3rem;
+    background:
+      radial-gradient(ellipse at 51% 18%, #2187de40, transparent 60%),
+      radial-gradient(ellipse at 32% 62%, #164e911b, transparent 62%);
+  }
+}

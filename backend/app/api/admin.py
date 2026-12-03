@@ -178,6 +178,7 @@ def _to_project_admin_response(p: Project) -> ProjectAdminResponse:
         business_copy=rp.business_copy,
         technical_copy=rp.technical_copy,
         mermaid_diagram=rp.mermaid_diagram,
+        product_preview=rp.product_preview,
         demo_url=rp.demo_url,
         outcome_metrics=rp.outcome_metrics,
         translations=rp.translations,
@@ -190,6 +191,7 @@ def _to_project_admin_response(p: Project) -> ProjectAdminResponse:
         ai_business_copy=p.ai_business_copy,
         ai_technical_copy=p.ai_technical_copy,
         ai_mermaid_diagram=p.ai_mermaid_diagram,
+        ai_product_preview=rp.ai_product_preview,
         human_overrides=p.human_overrides or {},
     )
 

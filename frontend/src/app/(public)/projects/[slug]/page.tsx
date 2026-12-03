@@ -1,7 +1,8 @@
 import React from "react";
 import type { Metadata } from "next";
-import { getPublicProjectBySlug, getPublicReferences, getPublicSiteSettings } from "@/lib/api-client";
+import { getPublicProjectBySlug, getPublicReferences } from "@/lib/api-client";
 import { PORTFOLIO_PREVIEW } from "@/lib/portfolio-brand";
+import { projectDisplayName } from "@/lib/project-display-name";
 import { ProjectDetailClient } from "@/components/public/project-detail-client";
 
 export const dynamic = "force-dynamic";
@@ -23,7 +24,7 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
 
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
-  const title = project.title;
+  const title = projectDisplayName(project.title);
   const description =
     project.business_copy?.pitch ||
     project.technical_copy?.architecture_summary ||
@@ -38,7 +39,7 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
       description,
       type: "article",
       url: `${siteUrl}/projects/${project.slug}`,
-      images: [{ ...PORTFOLIO_PREVIEW, alt: project.title }],
+      images: [{ ...PORTFOLIO_PREVIEW, alt: title }],
     },
     twitter: {
       card: "summary_large_image",
@@ -52,10 +53,10 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
 export default async function ProjectPage({ params }: ProjectPageProps) {
   const { slug } = await params;
 
-  const [project, settings] = await Promise.all([getPublicProjectBySlug(slug), getPublicSiteSettings()]);
+  const project = await getPublicProjectBySlug(slug);
   const references = project?.id
     ? await getPublicReferences(project.id)
     : [];
 
-  return <ProjectDetailClient project={project} references={references} ownerName={settings?.owner_name} />;
+  return <ProjectDetailClient project={project} references={references} />;
 }

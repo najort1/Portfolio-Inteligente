@@ -1,515 +1,291 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { usePersona } from "@/context/persona-context";
+import { ArrowRight, ArrowUpRight, X } from "lucide-react";
 import { useLocale } from "@/context/locale-context";
-import {
-  GraphData,
-  ProjectPublic,
-  ReferencePublic,
-  SiteSettings,
-} from "@/lib/types";
-import { Navbar } from "@/components/public/navbar";
-import { InteractiveGraph } from "@/components/public/graph/interactive-graph";
+import type { ProjectPublic, ReferencePublic, SiteSettings } from "@/lib/types";
+import { exchangeAuthCode } from "@/lib/api-client";
+import { projectDisplayName } from "@/lib/project-display-name";
 import { CommandPalette } from "@/components/public/terminal/command-palette";
 import { ReferenceModal } from "@/components/public/reference-modal";
-import { ProjectCover } from "@/components/public/project-cover";
+import { ProjectPreview } from "@/components/public/project-preview";
 import { PortfolioHero } from "@/components/public/portfolio-hero";
 import { AboutSection } from "@/components/public/about-section";
 import { StackSection } from "@/components/public/stack-section";
 import { ContactSection } from "@/components/public/contact-section";
-import { Footer } from "@/components/public/footer";
-import { Reveal } from "@/components/ui/reveal";
-import { exchangeAuthCode } from "@/lib/api-client";
-import {
-  FolderGit2,
-  MessageSquare,
-  ShieldAlert,
-  Sparkles,
-  ChevronRight,
-  Filter,
-  X,
-  Star,
-  GitFork,
-  ArrowRight,
-  CheckCircle2,
-  Play,
-} from "lucide-react";
 
 interface HomeClientProps {
   settings: SiteSettings | null;
   projects: ProjectPublic[];
-  graphData: GraphData;
   references: ReferencePublic[];
 }
 
-export function HomeClient({
-  settings,
-  projects,
-  graphData,
-  references: initialReferences,
-}: HomeClientProps) {
-  const { isBusiness } = usePersona();
-  const { t, localized, isEn } = useLocale();
+const FEATURED_SLUGS = ["toomanybots", "projeto-aura", "toomanybots_interpreter"];
 
+const EDITORIAL_PITCHES: Record<string, { publishedPitch: string; pt: string; en: string }> = {
+  "najort1/PROJETO-AURA": {
+    publishedPitch: "Plataforma end-to-end de inteligência de clientes, retenção e CRM autônomo que combina CLV, previsão de churn com SHAP, auditoria de justiça algorítmica e um agente com guardrails para programas de fidelidade.",
+    pt: "Análise de clientes com previsão de valor e churn, auditoria de vieses e recomendações para programas de fidelidade.",
+    en: "Customer intelligence with lifetime value forecasts, churn prediction, fairness audits, and loyalty recommendations.",
+  },
+  "najort1/TooManyBots_Interpreter": {
+    publishedPitch: "Plataforma em Node.js que interpreta fluxos no-code (.tmb) para atendimento e automação no WhatsApp, unindo controle de concorrência, telemetria e um motor independente de gamificação e economia virtual para grupos.",
+    pt: "Executa fluxos no-code no WhatsApp, mantém o estado das conversas e registra eventos para monitoramento.",
+    en: "Runs no-code workflows on WhatsApp, maintains conversation state, and logs events for monitoring.",
+  },
+};
+
+function ProjectCard({
+  project,
+  prominent,
+  selectedTech,
+  onSelectTech,
+}: {
+  project: ProjectPublic;
+  prominent: boolean;
+  selectedTech: string | null;
+  onSelectTech: (tech: string) => void;
+}) {
+  const { t, localized, isEn, locale } = useLocale();
+  const title = projectDisplayName(localized(project.title, project.translations, "title") || project.title);
+  const business = isEn ? project.translations?.en?.business_copy : undefined;
+  const technical = isEn ? project.translations?.en?.technical_copy : undefined;
+  const editorial = project.github_repo_name ? EDITORIAL_PITCHES[project.github_repo_name] : undefined;
+  const editorialPitch = editorial && project.business_copy?.pitch === editorial.publishedPitch
+    ? editorial[locale]
+    : undefined;
+  const description = business?.pitch || business?.problem_solved ||
+    editorialPitch ||
+    project.business_copy?.pitch || project.business_copy?.problem_solved ||
+    technical?.architecture_summary || project.technical_copy?.architecture_summary;
+  const stack = Array.from(new Set(project.detected_stack)).slice(0, prominent ? 3 : 2);
+
+  return (
+    <article
+      className={`relative isolate flex min-w-0 grow flex-col rounded-xl bg-[var(--card)] shadow-[inset_0_0_0_1px_var(--border)] transition-colors hover:bg-[var(--surface-raised,var(--card))] focus-within:bg-[var(--surface-raised,var(--card))] ${prominent ? "basis-full md:basis-[28%]" : "basis-full sm:basis-[42%] lg:basis-[21%]"}`}
+    >
+      <div className={`m-1 overflow-hidden rounded-[0.55rem] ${prominent ? "md:[&>figure]:min-h-[11.5rem]" : ""}`}>
+        <ProjectPreview project={project} />
+      </div>
+      <div className={`flex flex-1 flex-col gap-3 px-4 pb-4 pt-2 ${prominent ? "lg:px-5 lg:pb-5" : ""}`}>
+        <h3 className={`font-bold leading-[1.18] tracking-[-0.025em] text-[var(--foreground)] ${prominent ? "text-[1.375rem] lg:text-2xl" : "text-xl"}`}>
+          <Link
+            href={`/projects/${project.slug}`}
+            className="flex items-start justify-between gap-2 break-words after:absolute after:inset-0 after:z-10 after:rounded-xl focus-visible:outline-none focus-visible:after:outline focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-[var(--primary)]"
+          >
+            <span className="min-w-0">{title}</span>
+            <ArrowRight aria-hidden="true" className="mt-0.5 size-[1.05rem] shrink-0 text-[var(--primary)]" />
+          </Link>
+        </h3>
+        {description && (
+          <p className={`break-words leading-snug text-[var(--muted)] [text-wrap:pretty] ${prominent ? "text-base" : "text-[0.9375rem]"}`}>
+            {description}
+          </p>
+        )}
+        {(stack.length > 0 || project.demo_url) && (
+          <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
+            {stack.length > 0 && (
+              <ul className="flex min-w-0 flex-wrap gap-1.5" aria-label={t("stack.title")}>
+                {stack.map((tech) => {
+                  const active = selectedTech?.toLowerCase() === tech.toLowerCase();
+                  return (
+                    <li key={tech} className="min-w-0">
+                      <button
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => onSelectTech(tech)}
+                        className={`relative z-20 min-h-8 max-w-full break-words rounded bg-[var(--background)] px-2 text-[0.8125rem] font-medium hover:text-[var(--primary)] ${active ? "text-[var(--primary)] underline underline-offset-2" : "text-[var(--muted)]"}`}
+                      >
+                        {tech}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+            {project.demo_url && (
+              <a
+                href={project.demo_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="relative z-20 inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-[var(--primary)] underline-offset-4 hover:underline"
+              >
+                {t("projects.view_demo")}
+                <span className="sr-only"> — {title}</span>
+                <ArrowUpRight aria-hidden="true" className="size-4" />
+              </a>
+            )}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+export function HomeClient({ settings, projects, references }: HomeClientProps) {
+  const { t, isEn } = useLocale();
   const [selectedTech, setSelectedTech] = useState<string | null>(null);
-  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [referenceModalOpen, setReferenceModalOpen] = useState(false);
-  const [references, setReferences] = useState<ReferencePublic[]>(initialReferences);
+  const projectsHeading = useRef<HTMLHeadingElement>(null);
+  const filterButton = useRef<HTMLButtonElement>(null);
 
-  // Handle OAuth callback token handoff on mount
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const urlParams = new URLSearchParams(window.location.search);
-      const authCode = urlParams.get("auth_code");
-      const oauthToken = urlParams.get("oauth_token");
+    const url = new URL(window.location.href);
+    const authCode = url.searchParams.get("auth_code");
+    const oauthToken = url.searchParams.get("oauth_token");
 
-      if (authCode) {
-        urlParams.delete("auth_code");
-        const newSearch = urlParams.toString();
-        const newUrl = window.location.pathname + (newSearch ? `?${newSearch}` : "");
-        window.history.replaceState({}, "", newUrl);
+    if (!authCode && !oauthToken) return;
 
-        exchangeAuthCode(authCode).then((res) => {
-          if (res) {
-            localStorage.setItem("visitor_auth_token", res.token);
-            setReferenceModalOpen(true);
-          }
-        });
-      } else if (oauthToken) {
-        localStorage.setItem("visitor_auth_token", oauthToken);
-        urlParams.delete("oauth_token");
-        const newSearch = urlParams.toString();
-        const newUrl = window.location.pathname + (newSearch ? `?${newSearch}` : "");
-        window.history.replaceState({}, "", newUrl);
-        setReferenceModalOpen(true);
-      }
+    url.searchParams.delete("auth_code");
+    url.searchParams.delete("oauth_token");
+    window.history.replaceState(window.history.state, "", url);
+
+    if (authCode) {
+      exchangeAuthCode(authCode).then((res) => {
+        if (res) {
+          localStorage.setItem("visitor_auth_token", res.token);
+          setReferenceModalOpen(true);
+        }
+      });
+    } else if (oauthToken) {
+      localStorage.setItem("visitor_auth_token", oauthToken);
+      setReferenceModalOpen(true);
     }
   }, []);
 
-  // Neutral fallback only: a missing owner name must never become a fabricated person.
   const ownerName = settings?.owner_name?.trim() || t("nav.brand");
-  const previewProject = projects.find((project) => project.is_featured) ?? projects[0];
-
-  // Filter projects by selected technology
-  const filteredProjects = selectedTech
-    ? projects.filter((p) =>
-        p.detected_stack.some(
-          (t) => t.toLowerCase() === selectedTech.toLowerCase()
-        )
+  const previewProject = projects.find((project) => project.slug.toLowerCase() === FEATURED_SLUGS[0]) ??
+    projects.find((project) => project.is_featured) ?? projects[0];
+  const visibleProjects = selectedTech
+    ? projects.filter((project) =>
+        project.detected_stack.some((tech) => tech.toLowerCase() === selectedTech.toLowerCase())
       )
     : projects;
+  const curatedProjects = FEATURED_SLUGS.flatMap((slug) => {
+    const project = visibleProjects.find((candidate) => candidate.slug.toLowerCase() === slug);
+    return project ? [project] : [];
+  });
+  const featuredProjects = selectedTech
+    ? []
+    : curatedProjects.length ? curatedProjects : visibleProjects.filter((project) => project.is_featured).slice(0, 3);
+  const otherProjects = visibleProjects.filter((project) => !featuredProjects.includes(project));
+  const showReferences = references.length >= 2;
 
-  const handleReferenceCreated = (newRef: ReferencePublic) => {
-    setReferences((prev) => [newRef, ...prev]);
-  };
+  function selectTech(tech: string) {
+    if (selectedTech?.toLowerCase() === tech.toLowerCase()) {
+      clearTech();
+      return;
+    }
+    setSelectedTech(tech);
+    requestAnimationFrame(() => filterButton.current?.focus());
+  }
+
+  function clearTech() {
+    setSelectedTech(null);
+    projectsHeading.current?.focus();
+  }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#07090e] text-[#f3f4f6] tech-grid-pattern selection:bg-sky-500/30 selection:text-white">
-      {/* Top Navbar */}
-      <Navbar
-        ownerName={ownerName}
-        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-      />
+    <main className="mx-auto w-full max-w-7xl flex-1 space-y-[3.75rem] px-4 pb-14 pt-9 sm:space-y-[4.75rem] sm:px-6 sm:pt-12 lg:px-8">
+      <PortfolioHero ownerName={ownerName} settings={settings} project={previewProject} />
 
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-14 lg:py-20 space-y-16 sm:space-y-24">
-        <PortfolioHero ownerName={ownerName} settings={settings} project={previewProject} />
-
-        {/* ========================================================= */}
-        {/* INTERACTIVE OBSIDIAN GRAPH SECTION                       */}
-        {/* ========================================================= */}
-        <Reveal direction="up" delay={100}>
-          <section id="graph" className="scroll-mt-24 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1f293d] pb-4">
-              <div>
-                <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                  Grafo de Conhecimento & Tecnologias
-                </h2>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  Topologia de forças em Canvas 2D interativo conectando projetos e tecnologias. Clique em nós de tecnologia para filtrar os projetos relacionados.
-                </p>
-              </div>
-            </div>
-
-            <InteractiveGraph
-              graphData={graphData}
-              selectedTech={selectedTech}
-              onSelectTech={(tech) => setSelectedTech(tech)}
-            />
-          </section>
-        </Reveal>
-
-        {/* ========================================================= */}
-        {/* FEATURED & APPROVED PROJECTS GRID                         */}
-        {/* ========================================================= */}
-        <Reveal direction="up" delay={150}>
-          <section id="projects" className="scroll-mt-24 space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#1f293d] pb-4">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <FolderGit2 className="w-6 h-6 text-sky-400" />
-                  <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                    {t("projects.title")}
-                  </h2>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  {t("projects.subtitle")}
-                </p>
-              </div>
-
-              <div className="flex items-center gap-3">
-                {selectedTech && (
-                  <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-sky-950/70 border border-sky-800 text-sky-300 text-xs font-mono shadow-sm">
-                    <Filter className="w-3 h-3 text-sky-400" />
-                    <span>{t("projects.filter_active")} <strong>{selectedTech}</strong></span>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedTech(null)}
-                      className="ml-1 text-slate-400 hover:text-white"
-                      title={t("projects.clear_filter")}
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                )}
-
-                <Link
-                  href="/cemetery"
-                  className="flex items-center gap-1.5 text-xs font-mono text-rose-400 hover:text-rose-300 px-3.5 py-2 rounded-xl bg-rose-950/20 border border-rose-900/50 hover:bg-rose-950/40 transition-colors shadow-sm"
-                >
-                  <ShieldAlert className="w-3.5 h-3.5" />
-                  <span>{t("projects.cemetery_link")}</span>
-                </Link>
-              </div>
-            </div>
-
-            {filteredProjects.length === 0 ? (
-              <div className="p-16 text-center rounded-2xl bg-[#0d121f] border border-[#1f293d] space-y-3">
-                <FolderGit2 className="w-10 h-10 text-slate-500 mx-auto" />
-                <h3 className="text-base font-bold text-white">{t("projects.empty_title")}</h3>
-                <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  {t("projects.empty_desc")}
-                </p>
-                {selectedTech && (
-                  <button
-                    type="button"
-                    onClick={() => setSelectedTech(null)}
-                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold transition-colors mt-2"
-                  >
-                    {t("projects.empty_btn")}
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-                {filteredProjects.map((project) => {
-                  const projectTitle =
-                    localized(project.title, project.translations, "title") ||
-                    project.title;
-
-                  const enB = project.translations?.en?.business_copy;
-                  const enT = project.translations?.en?.technical_copy;
-
-                  const pitch = isEn && enB?.pitch
-                    ? enB.pitch
-                    : project.business_copy?.pitch || project.business_copy?.problem_solved;
-
-                  const techSummary = isEn && enT?.architecture_summary
-                    ? enT.architecture_summary
-                    : project.technical_copy?.architecture_summary || project.technical_copy?.trade_offs;
-
-                  const displayCopy = isBusiness ? pitch || techSummary : techSummary || pitch;
-                  const hasGitHubRepo = Boolean(project.github_repo_url);
-
-                  return (
-                    <article
-                      key={project.id}
-                      className="group rounded-2xl bg-[#0d121f] border border-[#1f293d] hover:border-sky-500/50 flex flex-col justify-between overflow-hidden transition-all duration-300 hover:-translate-y-1.5 hover:shadow-2xl hover:shadow-sky-500/10"
-                    >
-                      {/* Project Cover Image */}
-                      <Link href={`/projects/${project.slug}`} className="block relative">
-                        <ProjectCover
-                          slug={project.slug}
-                          stack={project.detected_stack}
-                          title={projectTitle}
-                          aspectRatio="video"
-                          mermaidDiagram={project.mermaid_diagram}
-                        />
-
-                        {/* Badges Overlaid on Image */}
-                        <div className="absolute bottom-3 left-3 right-3 flex items-center justify-between gap-2 z-10 pointer-events-none">
-                          <span
-                            className={`text-[10px] font-mono px-2.5 py-0.5 rounded-md font-bold uppercase tracking-wider backdrop-blur-md shadow-md ${
-                              hasGitHubRepo
-                                ? "bg-sky-950/80 text-sky-300 border border-sky-700/60"
-                                : "bg-amber-950/80 text-amber-300 border border-amber-700/60"
-                            }`}
-                          >
-                            {t(hasGitHubRepo ? "projects.github_project" : "projects.case_study")}
-                          </span>
-
-                          {project.source === "GITHUB_AI" && !project.is_locked && project.ai_score != null && (
-                            <span className="text-[11px] font-mono font-bold text-emerald-300 bg-emerald-950/85 backdrop-blur-md border border-emerald-700/60 px-2.5 py-0.5 rounded-md flex items-center gap-1 shadow-md">
-                              <Sparkles className="w-3 h-3 text-emerald-400" />
-                              {t("projects.score_prefix")} {project.ai_score.toFixed(1)}/10
-                            </span>
-                          )}
-                        </div>
-                      </Link>
-
-                      {/* Card Body */}
-                      <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between space-y-5">
-                        <div className="space-y-3">
-                          <div className="flex items-center justify-between gap-2">
-                            {project.primary_language && (
-                              <span className="text-[11px] font-mono text-slate-400 flex items-center gap-1.5">
-                                <span className="w-2 h-2 rounded-full bg-sky-400" />
-                                {project.primary_language}
-                              </span>
-                            )}
-                            <span className="text-[10px] font-mono text-slate-500">
-                              slug: {project.slug}
-                            </span>
-                          </div>
-
-                          <h3 className="text-xl sm:text-2xl font-bold text-white group-hover:text-sky-300 transition-colors leading-snug">
-                            <Link href={`/projects/${project.slug}`}>
-                              {projectTitle}
-                            </Link>
-                          </h3>
-
-                          {/* Dynamic Dual-Persona Copy */}
-                          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed line-clamp-3">
-                            {displayCopy}
-                          </p>
-                        </div>
-
-                        {/* Tech Stack & Action Strip */}
-                        <div className="pt-4 border-t border-[#1f293d] space-y-4">
-                          {/* Stack Tags */}
-                          <div className="flex flex-wrap gap-1.5">
-                            {project.detected_stack.slice(0, 6).map((tech) => (
-                              <button
-                                key={tech}
-                                type="button"
-                                onClick={() => setSelectedTech(tech)}
-                                className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-[#07090e] hover:bg-slate-800 text-slate-300 border border-slate-800 hover:border-sky-500/50 hover:text-sky-300 transition-all"
-                              >
-                                {tech}
-                              </button>
-                            ))}
-                          </div>
-
-                          {/* Action Links & Stats */}
-                          <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
-                            <div className="flex items-center gap-3 font-mono">
-                              {project.stars > 0 && (
-                                <span className="flex items-center gap-1 text-slate-300">
-                                  <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400/40" />
-                                  {project.stars}
-                                </span>
-                              )}
-                              {project.forks > 0 && (
-                                <span className="flex items-center gap-1 text-slate-300">
-                                  <GitFork className="w-3.5 h-3.5 text-slate-400" />
-                                  {project.forks}
-                                </span>
-                              )}
-                            </div>
-
-                            <div className="flex items-center gap-3">
-                              {project.demo_url && (
-                                <a
-                                  href={project.demo_url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 font-semibold text-emerald-400 hover:text-emerald-300"
-                                >
-                                  <Play className="w-3 h-3 fill-emerald-400" />
-                                  <span>{t("projects.view_demo")}</span>
-                                </a>
-                              )}
-
-                              <Link
-                                href={`/projects/${project.slug}`}
-                                className="inline-flex items-center gap-1.5 font-semibold text-sky-400 hover:text-sky-300 group-hover:translate-x-1 transition-all"
-                              >
-                                <span>{t("projects.view_details")}</span>
-                                <ChevronRight className="w-4 h-4" />
-                              </Link>
-                            </div>
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </section>
-        </Reveal>
-
-        {/* ========================================================= */}
-        {/* ABOUT SECTION (#about)                                    */}
-        {/* ========================================================= */}
-        <AboutSection settings={settings} />
-
-        {/* ========================================================= */}
-        {/* STACK BY DOMAIN SECTION (#stack)                          */}
-        {/* ========================================================= */}
-        <StackSection settings={settings} />
-
-        {/* ========================================================= */}
-        {/* CONTACT SECTION (#contact)                                */}
-        {/* ========================================================= */}
-        <ContactSection settings={settings} />
-
-        {/* ========================================================= */}
-        {/* REFERENCES & TESTIMONIALS SECTION                        */}
-        {/* ========================================================= */}
-        <Reveal direction="up" delay={100}>
-          <section id="references" className="scroll-mt-24 space-y-8">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#1f293d] pb-4">
-              <div>
-                <div className="flex items-center gap-2.5">
-                  <MessageSquare className="w-6 h-6 text-sky-400" />
-                  <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                    {t("references.title")}
-                  </h2>
-                </div>
-                <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                  {t("references.subtitle")}
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setReferenceModalOpen(true)}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold shadow-lg shadow-sky-600/20 transition-all hover:scale-[1.02]"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-sky-200" />
-                <span>{t("references.leave_btn")}</span>
-              </button>
-            </div>
-
-            {references.length === 0 ? (
-              <div className="p-12 text-center rounded-2xl bg-[#0d121f] border border-[#1f293d] space-y-3">
-                <MessageSquare className="w-8 h-8 text-slate-500 mx-auto" />
-                <h3 className="text-sm font-bold text-white">{t("references.empty_title")}</h3>
-                <p className="text-xs text-slate-400 max-w-sm mx-auto">
-                  {t("references.empty_desc")}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setReferenceModalOpen(true)}
-                  className="text-xs font-mono text-sky-400 hover:underline inline-block pt-1"
-                >
-                  {t("references.empty_cta")}
-                </button>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {references.map((ref) => (
-                  <div
-                    key={ref.id}
-                    className="rounded-2xl bg-[#0d121f] border border-[#1f293d] hover:border-slate-700 p-6 flex flex-col justify-between space-y-4 shadow-lg transition-all hover:-translate-y-1"
-                  >
-                    <div className="space-y-4">
-                      {/* Author Header */}
-                      <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-full bg-slate-800 border border-slate-700 flex items-center justify-center font-bold text-xs text-white overflow-hidden shrink-0 shadow-inner">
-                          {ref.author_avatar_url ? (
-                            <img
-                              src={ref.author_avatar_url}
-                              alt={ref.author_name}
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            ref.author_name.slice(0, 2).toUpperCase()
-                          )}
-                        </div>
-                        <div className="min-w-0">
-                          <h4 className="text-sm font-bold text-white truncate">
-                            {ref.author_name}
-                          </h4>
-                          <p className="text-[11px] text-sky-400 font-mono truncate">
-                            {ref.relationship_type}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Content */}
-                      <p className="text-xs text-slate-300 leading-relaxed italic border-l-2 border-sky-500/40 pl-3">
-                        &ldquo;{ref.content}&rdquo;
-                      </p>
-                    </div>
-
-                    <div className="text-[10px] text-slate-500 font-mono pt-3 border-t border-[#1f293d] flex items-center justify-between">
-                      <span>{new Date(ref.created_at).toLocaleDateString("pt-BR")}</span>
-                      <span className="text-emerald-400/80 flex items-center gap-1">
-                        <CheckCircle2 className="w-3 h-3" />
-                        {t("references.verified")}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        </Reveal>
-
-        {/* ========================================================= */}
-        {/* CRUD CEMETERY TEASER BANNER                               */}
-        {/* ========================================================= */}
-        <Reveal direction="up" delay={150}>
-          <section className="relative rounded-3xl bg-gradient-to-r from-rose-950/40 via-[#0d121f] to-rose-950/30 border border-rose-900/50 p-6 sm:p-10 flex flex-col sm:flex-row items-center justify-between gap-6 overflow-hidden shadow-2xl">
-            <div className="absolute top-0 right-0 w-80 h-80 bg-rose-600/10 rounded-full blur-3xl pointer-events-none" />
-
-            <div className="relative z-10 flex items-start gap-4">
-              <div className="p-3.5 rounded-2xl bg-rose-950/80 border border-rose-800 text-rose-400 shrink-0 shadow-lg">
-                <ShieldAlert className="w-7 h-7" />
-              </div>
-              <div className="space-y-1.5">
-                <h3 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-                  {t("cemetery.teaser_title")}
-                </h3>
-                <p className="text-xs sm:text-sm text-slate-300 max-w-2xl leading-relaxed">
-                  {t("cemetery.teaser_desc")}
-                </p>
-              </div>
-            </div>
-
-            <Link
-              href="/cemetery"
-              className="relative z-10 shrink-0 flex items-center gap-2 px-6 py-3 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-semibold text-xs transition-all shadow-lg shadow-rose-950/60 font-mono hover:scale-105"
+      <section id="projects" aria-labelledby="projects-title" className="scroll-mt-24 space-y-5 sm:space-y-6">
+        <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+          <div>
+            <p className="mb-1.5 text-xs font-semibold uppercase tracking-[0.13em] text-[var(--primary)]">
+              {isEn ? "Portfolio" : "Portfólio"}
+            </p>
+            <h2 id="projects-title" ref={projectsHeading} tabIndex={-1} className="scroll-mt-24 text-[1.75rem] font-bold leading-tight tracking-[-0.04em] text-[var(--foreground)] sm:text-[2rem]">
+              {t("projects.title")}
+            </h2>
+          </div>
+          {selectedTech && (
+            <button
+              type="button"
+              ref={filterButton}
+              onClick={clearTech}
+              aria-label={`${t("projects.clear_filter")} — ${selectedTech}`}
+              className="inline-flex min-h-11 scroll-mt-24 items-center gap-2 rounded-md border border-[var(--border)] px-3 text-sm text-[var(--foreground)] hover:bg-[var(--card)]"
             >
-              <span>{t("cemetery.teaser_cta")}</span>
-              <ArrowRight className="w-4 h-4" />
-            </Link>
-          </section>
-        </Reveal>
-      </main>
+              {selectedTech}
+              <X aria-hidden="true" className="h-4 w-4" />
+            </button>
+          )}
+          {!selectedTech && (
+            <p className="max-w-[34ch] border-l border-[var(--border)] pl-3.5 text-[0.9375rem] leading-snug text-[var(--muted)]">
+              {isEn ? "Web products, integrations, automation, and AI, shown through the work they do." : "Produtos web, integrações, automação e IA demonstrados em projetos reais."}
+            </p>
+          )}
+        </header>
 
-      {/* Semantic Footer */}
-      <Footer
-        settings={settings}
-        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
-      />
+        {featuredProjects.length > 0 && (
+          <div className="flex flex-wrap gap-4 lg:gap-5">
+            {featuredProjects.map((project) => (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                prominent
+                selectedTech={selectedTech}
+                onSelectTech={selectTech}
+              />
+            ))}
+          </div>
+        )}
+        {otherProjects.length > 0 && (
+          <div className="flex flex-wrap gap-4 lg:gap-5">
+            {otherProjects.map((project) => (
+              <ProjectCard
+                key={project.id}
+                project={project}
+                prominent={false}
+                selectedTech={selectedTech}
+                onSelectTech={selectTech}
+              />
+            ))}
+          </div>
+        )}
+        {visibleProjects.length === 0 && (
+          <p className="py-5 text-base text-[var(--muted)]">{t("projects.empty_title")}</p>
+        )}
+      </section>
 
-      {/* Command Palette Modal */}
-      <CommandPalette
-        projects={projects}
-        isOpen={commandPaletteOpen}
-        onClose={() => setCommandPaletteOpen(false)}
-      />
+      <AboutSection settings={settings} />
+      <StackSection settings={settings} projects={projects} />
 
-      {/* Reference Submission Modal */}
-      <ReferenceModal
-        isOpen={referenceModalOpen}
-        onClose={() => setReferenceModalOpen(false)}
-        onSuccess={handleReferenceCreated}
-      />
-    </div>
+      {showReferences && (
+        <section id="references" aria-labelledby="references-title" className="scroll-mt-24 space-y-6">
+          <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#1f293d] pb-4">
+            <h2 id="references-title" className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
+              {t("references.title")}
+            </h2>
+            <button
+              type="button"
+              onClick={() => setReferenceModalOpen(true)}
+              className="min-h-11 text-sm font-semibold text-slate-300 decoration-slate-500 underline-offset-4 hover:text-white hover:underline"
+            >
+              {t("references.leave_btn")}
+            </button>
+          </div>
+          <div className="grid gap-6 md:grid-cols-2">
+            {references.map((reference) => (
+              <figure key={reference.id} className="flex flex-col justify-between gap-5 border-l border-slate-700 pl-4 sm:pl-5">
+                <blockquote className="break-words text-sm leading-relaxed text-slate-200">
+                  &ldquo;{reference.content}&rdquo;
+                </blockquote>
+                <figcaption className="break-words text-sm text-slate-400">
+                  <span className="font-semibold text-slate-100">{reference.author_name}</span>
+                  <span className="block">{reference.relationship_type}</span>
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <ContactSection settings={settings} />
+      <CommandPalette projects={projects} showReferences={showReferences} />
+      <ReferenceModal isOpen={referenceModalOpen} onClose={() => setReferenceModalOpen(false)} />
+    </main>
   );
 }

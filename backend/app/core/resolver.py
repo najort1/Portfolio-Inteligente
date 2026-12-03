@@ -3,6 +3,7 @@ import uuid
 from dataclasses import asdict, dataclass, field
 from typing import Any, Dict, List, Optional
 from app.models.project import Project
+from app.schemas.product_preview import ProductPreviewSchema, parse_product_preview
 
 OVERRIDABLE_FIELDS = {
     "title",
@@ -48,6 +49,7 @@ class ResolvedProject:
     ai_business_copy: Optional[Dict[str, Any]]
     ai_technical_copy: Optional[Dict[str, Any]]
     ai_mermaid_diagram: Optional[str]
+    ai_product_preview: ProductPreviewSchema | None
 
     # Raw Human overrides
     human_overrides: Dict[str, Any]
@@ -59,6 +61,7 @@ class ResolvedProject:
     technical_copy: Optional[Dict[str, Any]]
     detected_stack: List[str]
     mermaid_diagram: Optional[str]
+    product_preview: ProductPreviewSchema | None
     technical_justification: Optional[str]
     rejection_roast: Optional[str]
     is_featured: bool
@@ -105,6 +108,7 @@ def resolve_project(project: Project) -> ResolvedProject:
     effective_mermaid_diagram = overrides.get(
         "mermaid_diagram", project.ai_mermaid_diagram
     )
+    ai_product_preview = parse_product_preview(project.ai_product_preview)
     effective_technical_justification = overrides.get(
         "technical_justification", project.ai_technical_justification
     )
@@ -161,6 +165,7 @@ def resolve_project(project: Project) -> ResolvedProject:
         if project.ai_technical_copy
         else None,
         ai_mermaid_diagram=project.ai_mermaid_diagram,
+        ai_product_preview=ai_product_preview,
         human_overrides=copy.deepcopy(overrides),
         title=effective_title,
         status=effective_status,
@@ -168,6 +173,7 @@ def resolve_project(project: Project) -> ResolvedProject:
         technical_copy=effective_technical_copy,
         detected_stack=effective_detected_stack,
         mermaid_diagram=effective_mermaid_diagram,
+        product_preview=ai_product_preview if effective_status == "APPROVED" else None,
         technical_justification=effective_technical_justification,
         rejection_roast=effective_rejection_roast,
         is_featured=effective_is_featured,
@@ -196,6 +202,7 @@ def apply_ai_evaluation_to_project(
         * Base status is updated to `eval_result["status"]` (or 'APPROVED' / 'REJECTED' derived from ai_status).
         * `human_overrides` are 100% preserved.
     """
+    previous_commit = project.last_commit_sha
     # 1. Telemetry is always updated (even when locked)
     if "stars" in repo_meta:
         project.stars = repo_meta["stars"]
@@ -256,6 +263,17 @@ def apply_ai_evaluation_to_project(
         project.ai_mermaid_diagram = eval_result["mermaid_diagram"]
     elif "ai_mermaid_diagram" in eval_result:
         project.ai_mermaid_diagram = eval_result["ai_mermaid_diagram"]
+
+    preview = parse_product_preview(eval_result.get("product_preview") or eval_result.get("ai_product_preview"))
+    if preview is not None:
+        project.ai_product_preview = preview.model_dump()
+    elif (
+        eval_result
+        and previous_commit
+        and repo_meta.get("last_commit_sha")
+        and previous_commit != project.last_commit_sha
+    ):
+        project.ai_product_preview = None
 
     # Invariants: human_overrides are 100% preserved
     # (project.human_overrides remains whatever it was)

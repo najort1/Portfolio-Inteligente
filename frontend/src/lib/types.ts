@@ -111,6 +111,20 @@ export function normalizeListField(field?: string | string[] | null): string[] {
     .filter(Boolean);
 }
 
+export type ProductPreviewKind = "workflow" | "dashboard" | "conversation" | "terminal" | "workspace";
+
+export interface ProductPreviewText {
+  pt: string;
+  en: string;
+}
+
+export interface ProductPreview {
+  kind: ProductPreviewKind;
+  title: ProductPreviewText;
+  items: { label: ProductPreviewText; value: ProductPreviewText }[];
+  source_path: string;
+}
+
 export interface ProjectPublic {
   id: string;
   slug: string;
@@ -134,6 +148,7 @@ export interface ProjectPublic {
   technical_copy?: TechnicalCopy | null;
   outcome_metrics?: OutcomeMetric[] | null;
   mermaid_diagram?: string | null;
+  product_preview?: ProductPreview | null;
   translations?: Record<string, {
     title?: string;
     business_copy?: BusinessCopy;
@@ -169,6 +184,7 @@ export interface ProjectAdmin extends ProjectPublic {
   ai_business_copy?: BusinessCopy | null;
   ai_technical_copy?: TechnicalCopy | null;
   ai_mermaid_diagram?: string | null;
+  ai_product_preview?: ProductPreview | null;
   human_overrides: Record<string, unknown>;
 }
 

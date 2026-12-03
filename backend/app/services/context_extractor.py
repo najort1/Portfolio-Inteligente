@@ -168,11 +168,13 @@ class ContextExtractor:
 
         # 2. Fetch README
         readme_content = None
+        readme_path = None
         for r_name in ["README.md", "readme.md", "README"]:
             readme_content = await self.github_client.get_repository_file_content(
                 owner, name, r_name, ref=default_branch
             )
             if readme_content:
+                readme_path = r_name
                 break
 
         if not readme_content:
@@ -371,6 +373,7 @@ class ContextExtractor:
             "key_files": key_files,
             "code_samples": code_samples,
             "readme_excerpt": readme_excerpt,
+            "readme_path": readme_path if readme_excerpt else None,
         }
 
         # AR-018: Final hard ceiling guarantee on serialized context
@@ -401,6 +404,7 @@ class ContextExtractor:
                     context["readme_excerpt"] = curr_readme[:-excess]
                 else:
                     context["readme_excerpt"] = None
+                    context["readme_path"] = None
                 continue
             break
 
